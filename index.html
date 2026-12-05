@@ -187,7 +187,7 @@ function stopSampling(){clearInterval(sampTimer);sampTimer=null;lastRGB=null;tin
 
 /* ---- AR de piso: WebXR (hit-test + light-estimation + escala métrica real) con three.js ---- */
 const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip"), arMeta=$("arMeta"), arRealBtn=$("arReal");
-let R,sc3,cam3,reticle,grp,spr,shd,tex=null,lc,ses=null,hit=null,probe=null,glBind=null,camFbo=null,camPx=new Uint8Array(4),lightMode="none",lastCamSampleAt=0,lastProbeAt=0,placed=false,fr=[],fi=0,ft=0;
+let R,sc3,cam3,reticle,grp,spr,shd,tex=null,lc,ses=null,hit=null,probe=null,glBind=null,camFbo=null,camPx=new Uint8Array(4),camSampleBad=false,lightMode="none",lastCamSampleAt=0,lastProbeAt=0,placed=false,fr=[],fi=0,ft=0;
 let arScaleMul=1; // 1.0 = escala 1:1 real según altura de pokemondb.net
 // Estimación métrica del terreno detectado en AR (1 unidad WebXR = 1 metro real calibrado por ARCore)
 const terrainEst={
@@ -209,7 +209,8 @@ function updateArHud(force){
  const h=current.heightMeters||PokemonDB.DEFAULT_HEIGHT_M;
  const shownH=h*terrainEst.meterWorldUnit*arScaleMul;
  const dotCol=lc?`rgb(${Math.round(Math.min(1,lc.r)*255)},${Math.round(Math.min(1,lc.g)*255)},${Math.round(Math.min(1,lc.b)*255)})`:"#fff";
- const lightDot=`<span title="Luz ambiente (${lightMode})" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${dotCol};border:1px solid rgba(255,255,255,.55);vertical-align:-1px;margin-right:4px"></span>`;
+ const lightLbl=lightMode==="light-probe"?"AR":lightMode==="xr-camera"?"Cám":"—";
+ const lightDot=`<span title="Luz ambiente (${lightMode})" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${dotCol};border:1px solid rgba(255,255,255,.55);vertical-align:-1px;margin-right:3px"></span><span style="opacity:.75;margin-right:6px">Luz:${lightLbl}</span>`;
  if(placed){
   arMeta.classList.add("placed");
   arMeta.style.display="block";
@@ -334,22 +335,24 @@ function applyArRgb(r,g,b,k=.15){
 }
 function arLight(e){
  const c=e.sphericalHarmonicsCoefficients,p=e.primaryLightIntensity;
- if(!c||!p)return false;
+ if(!c&&!p)return false;
  // L00 * Y00 (0.2821) = radiancia ambiente media lineal; sumamos luz direccional principal
- const rLin=Math.max(0,(c[0]||0)*.2821+(p.x||0)*.35);
- const gLin=Math.max(0,(c[1]||0)*.2821+(p.y||0)*.35);
- const bLin=Math.max(0,(c[2]||0)*.2821+(p.z||0)*.35);
- if(rLin+gLin+bLin<1e-4)return false;
- // Tone-mapping suave + conversión lineal → sRGB para que luz baja/cálida/fría sea bien visible
- const toSrgb=x=>Math.pow(x/(x+.45),1/2.2);
- applyArRgb(toSrgb(rLin),toSrgb(gLin),toSrgb(bLin),.15);
+ const rLin=Math.max(0,(c?c[0]||0:0)*.2821+(p?p.x||0:0)*.35);
+ const gLin=Math.max(0,(c?c[1]||0:0)*.2821+(p?p.y||0:0)*.35);
+ const bLin=Math.max(0,(c?c[2]||0:0)*.2821+(p?p.z||0:0)*.35);
+ const maxLin=Math.max(rLin,gLin,bLin);
+ if(maxLin<1e-4)return false;
+ // Separamos cromaticidad (sin lavar saturación) y luminancia (compresión lineal suave)
+ const lumLin=.2126*rLin+.7152*gLin+.0722*bLin;
+ const lumNorm=lumLin/(lumLin+.45);
+ applyArRgb((rLin/maxLin)*lumNorm,(gLin/maxLin)*lumNorm,(bLin/maxLin)*lumNorm,.18);
  lightMode="light-probe";
  lastProbeAt=performance.now();
  return true;
 }
 // Respaldo: si light-estimation no entrega datos en el dispositivo, muestreamos la textura de cámara WebXR
 function sampleXRCamera(frame,vp){
- if(!glBind||!vp||!vp.views||!vp.views.length)return;
+ if(camSampleBad||!glBind||!vp||!vp.views||!vp.views.length)return;
  const now=performance.now();
  if(now-lastCamSampleAt<180)return;
  lastCamSampleAt=now;
@@ -375,10 +378,13 @@ function sampleXRCamera(frame,vp){
     applyArRgb(r/(n*255),g/(n*255),b/(n*255),.22);
     lightMode="xr-camera";
    }
+  }else{
+   camSampleBad=true;
   }
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,null,0);
   gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);
- }catch(_){}
+  R.resetState();
+ }catch(_){camSampleBad=true}
 }
 function onFrame(t,frame){
  if(frame){
@@ -437,7 +443,7 @@ async function startAR(){
  ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;lightMode="none";arUI.style.display="none";arMeta.style.display="none";R.setAnimationLoop(null);setPlaced(false);$("dock").insertBefore($("pkRow"),$("dock").firstChild)});
  ses.addEventListener("select",()=>{if(!placed&&tex&&reticle.visible){grp.position.setFromMatrixPosition(reticle.matrix);setPlaced(true)}});
  R.xr.setReferenceSpaceType("local");await R.xr.setSession(ses);
- arScaleMul=1;lc.setRGB(1,1,1);lightMode="none";lastProbeAt=0;lastCamSampleAt=0;resetTerrainEst();
+ arScaleMul=1;lc.setRGB(1,1,1);lightMode="none";camSampleBad=false;lastProbeAt=performance.now();lastCamSampleAt=0;resetTerrainEst();
  try{glBind=window.XRWebGLBinding?new XRWebGLBinding(ses,R.getContext()):null}catch(_){glBind=null}
  arUI.style.display="block";$("arBottom").insertBefore($("pkRow"),$("arBar"));setPlaced(false);reticle.visible=false;R.setAnimationLoop(onFrame);
  try{hit=await ses.requestHitTestSource({space:await ses.requestReferenceSpace("viewer")})}catch(e){}
