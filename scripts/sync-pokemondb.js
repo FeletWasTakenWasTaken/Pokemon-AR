@@ -11,6 +11,7 @@ const path = require("path");
 const https = require("https");
 
 const SOURCE_URL = "https://pokemondb.net/pokedex/stats/height-weight";
+const LEVITATE_URL = "https://pokemondb.net/ability/levitate";
 const OUT_PATH = path.join(__dirname, "..", "data", "pokedex.json");
 
 function fetchText(url) {
@@ -50,7 +51,23 @@ function normKey(str) {
   return str.toLowerCase().replace(/[^a-z0-9-]/g, "");
 }
 
-function parseHeightWeightTable(html) {
+function parseLevitateSet(html) {
+  const set = new Set();
+  const rowRe = /<tr>\s*<td class="cell-num cell-fixed"[\s\S]*?<\/tr>/g;
+  let m;
+  while ((m = rowRe.exec(html)) !== null) {
+    const row = m[0];
+    const slugMatch = row.match(/class="ent-name" href="\/pokedex\/([^"]+)"/);
+    if (!slugMatch) continue;
+    const slug = slugMatch[1].trim().toLowerCase();
+    const formMatch = row.match(/<small class="text-muted">([^<]+)<\/small>/);
+    const formName = formMatch ? decodeHtml(formMatch[1]).toLowerCase() : "";
+    set.add(formName ? `${slug}::${formName}` : slug);
+  }
+  return set;
+}
+
+function parseHeightWeightTable(html, levitateSet) {
   const pokemon = {};
   const rowRe = /<tr>\s*<td class="cell-num cell-fixed"[\s\S]*?<\/tr>/g;
   let rowMatch;
@@ -68,6 +85,13 @@ function parseHeightWeightTable(html) {
     const iconMatch = row.match(/\/icon\/([a-z0-9-]+)\.png/i);
     const iconSlug = iconMatch ? iconMatch[1].toLowerCase() : slug;
 
+    const types = [...row.matchAll(/<a class="type-icon type-([a-z]+)"/gi)].map((m) =>
+      m[1].toLowerCase()
+    );
+    const hasLevitate = formName
+      ? levitateSet.has(`${slug}::${formName.toLowerCase()}`)
+      : levitateSet.has(slug);
+
     const numCells = [...row.matchAll(/<td class="cell-num"[^>]*>([^<]*)<\/td>/g)].map((m) =>
       m[1].trim()
     );
@@ -76,7 +100,8 @@ function parseHeightWeightTable(html) {
     if (!Number.isFinite(heightM) || heightM <= 0) continue;
 
     if (!pokemon[slug]) {
-      pokemon[slug] = { slug, name: baseName, height: heightM };
+      pokemon[slug] = { slug, name: baseName, height: heightM, types };
+      if (!formName && hasLevitate) pokemon[slug].levitate = true;
     }
 
     if (formName) {
@@ -86,10 +111,14 @@ function parseHeightWeightTable(html) {
         ? iconSlug.slice(slug.length + 1)
         : normKey(formName.replace(new RegExp(baseName, "i"), "").trim());
       if (!formKey) formKey = normKey(formName);
-      pokemon[slug].forms[formKey] = { name: formName, height: heightM };
+      const formObj = { name: formName, height: heightM, types };
+      if (hasLevitate) formObj.levitate = true;
+      pokemon[slug].forms[formKey] = formObj;
     } else {
-      // Base form height
+      // Base form height & types
       pokemon[slug].height = heightM;
+      pokemon[slug].types = types;
+      if (hasLevitate) pokemon[slug].levitate = true;
     }
     count++;
   }
@@ -98,9 +127,10 @@ function parseHeightWeightTable(html) {
 }
 
 async function main() {
-  console.log(`Fetching ${SOURCE_URL} ...`);
-  const html = await fetchText(SOURCE_URL);
-  const { count, pokemon } = parseHeightWeightTable(html);
+  console.log(`Fetching ${SOURCE_URL} and ${LEVITATE_URL} ...`);
+  const [html, levHtml] = await Promise.all([fetchText(SOURCE_URL), fetchText(LEVITATE_URL)]);
+  const levitateSet = parseLevitateSet(levHtml);
+  const { count, pokemon } = parseHeightWeightTable(html, levitateSet);
   const speciesCount = Object.keys(pokemon).length;
   if (speciesCount < 100) {
     throw new Error(`Parsed only ${speciesCount} species; HTML layout may have changed.`);
@@ -114,7 +144,9 @@ async function main() {
     pokemon,
   };
   fs.writeFileSync(OUT_PATH, JSON.stringify(payload), "utf8");
-  console.log(`Saved ${speciesCount} species (${count} total forms) to ${OUT_PATH}`);
+  console.log(
+    `Saved ${speciesCount} species (${count} total forms, ${levitateSet.size} Levitate) to ${OUT_PATH}`
+  );
 }
 
 main().catch((err) => {

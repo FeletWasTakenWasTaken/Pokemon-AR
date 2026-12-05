@@ -17,8 +17,36 @@
 
   const POKEDEX_BASE = "https://pokemondb.net/pokedex/";
   const LOCAL_DB_URL = "data/pokedex.json";
-  const CACHE_PREFIX = "pkdb:v1:";
+  const CACHE_PREFIX = "pkdb:v2:";
   const DEFAULT_HEIGHT_M = 0.7;
+
+  // Flying-type Pokémon that walk/stand on the ground in Gen 5 sprites
+  const GROUNDED_EXCEPTIONS = new Set([
+    "doduo", "dodrio", "farfetchd", "hawlucha", "flamigo", "delibird", "archen",
+    "chatot", "pidgey", "spearow", "taillow", "starly", "pidove", "fletchling",
+    "pikipek", "rookidee", "wattrel", "rowlet", "squawkabilly", "zapdos:galarian",
+    "gyarados", "charizard", "dragonite", "mantyke", "mantine", "skarmory"
+  ]);
+  // Non-Flying, non-Levitate Pokémon that canonically float/hover in mid-air
+  const ALWAYS_FLOAT = new Set([
+    "magnemite", "magneton", "magnezone", "beldum", "metang", "porygon", "porygon2",
+    "porygon-z", "chandelure", "lampent", "shuppet", "dusknoir", "shedinja", "celebi",
+    "jirachi", "mew", "klink", "klang", "klinklang", "solosis", "duosion", "reuniclus",
+    "vanillite", "vanillish", "vanilluxe", "elgyem", "beheeyem", "yamask", "frillish",
+    "jellicent", "flabebe", "floette", "klefki", "phantump", "cosmog", "cosmoem",
+    "nihilego", "kartana", "celesteela", "sinistea", "polteageist", "dreepy",
+    "drakloak", "dragapult", "flutter-mane", "iron-moth", "gholdengo", "darkrai",
+    "munna", "musharna", "volcarona", "diancie", "hoopa", "lunala", "necrozma",
+    "poipole", "naganadel", "calyrex", "pecharunt", "chi-yu", "victini"
+  ]);
+
+  function computeFloatHint(slug, form, types, hasLevitate) {
+    const key = form ? `${slug}:${form}` : slug;
+    if (GROUNDED_EXCEPTIONS.has(key) || GROUNDED_EXCEPTIONS.has(slug)) return "auto";
+    if (hasLevitate || ALWAYS_FLOAT.has(key) || ALWAYS_FLOAT.has(slug)) return "yes";
+    if (Array.isArray(types) && types.includes("flying")) return "yes";
+    return "auto";
+  }
 
   // Common Showdown sprite suffix -> PokémonDB form key aliases
   const FORM_ALIASES = {
@@ -154,18 +182,30 @@
     return Number.isFinite(val) && val > 0 ? val : null;
   }
 
-  function extractVitalsHeight(container) {
-    if (!container) return null;
+  function extractVitals(container) {
+    if (!container) return { height: null, types: [], levitate: false };
+    let height = null;
+    const types = [];
+    let levitate = false;
     const rows = container.querySelectorAll("table.vitals-table tr, tr");
     for (const row of rows) {
       const th = row.querySelector("th");
       const td = row.querySelector("td");
-      if (th && td && /^height$/i.test(th.textContent.trim())) {
+      if (!th || !td) continue;
+      const label = th.textContent.trim();
+      if (height === null && /^height$/i.test(label)) {
         const h = parseHeightText(td.textContent);
-        if (h !== null) return h;
+        if (h !== null) height = h;
+      } else if (!types.length && /^type$/i.test(label)) {
+        td.querySelectorAll("a.type-icon").forEach((a) => {
+          const t = a.textContent.trim().toLowerCase();
+          if (t) types.push(t);
+        });
+      } else if (/^abilities$/i.test(label)) {
+        if (/\blevitate\b/i.test(td.textContent)) levitate = true;
       }
     }
-    return null;
+    return { height, types, levitate };
   }
 
   /**
@@ -178,7 +218,7 @@
     const baseName = h1 ? h1.textContent.trim() : slug;
 
     const forms = {};
-    let baseHeight = null;
+    let baseVitals = { height: null, types: [], levitate: false };
 
     // pokemondb puts form vitals inside the first .sv-tabs-wrapper (tab-basic-*)
     const tabWrappers = doc.querySelectorAll(".sv-tabs-wrapper");
@@ -189,32 +229,36 @@
       tabs.forEach((tab, idx) => {
         const href = tab.getAttribute("href") || "";
         const panel = href.startsWith("#") ? doc.getElementById(href.slice(1)) : null;
-        const h = extractVitalsHeight(panel);
-        if (h === null) return;
+        const v = extractVitals(panel);
+        if (v.height === null) return;
         foundVitals = true;
         const label = tab.textContent.trim();
-        if (idx === 0 && baseHeight === null) baseHeight = h;
+        if (idx === 0 && baseVitals.height === null) baseVitals = v;
         const formKey = label
           .toLowerCase()
           .replace(baseName.toLowerCase(), "")
           .trim()
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-|-$/g, "");
-        if (formKey) forms[formKey] = { name: label, height: h };
+        if (formKey) forms[formKey] = { name: label, height: v.height, types: v.types, levitate: v.levitate };
       });
       if (foundVitals) break;
     }
 
-    if (baseHeight === null) {
-      baseHeight = extractVitalsHeight(doc);
+    if (baseVitals.height === null) {
+      baseVitals = extractVitals(doc);
     }
 
-    let heightMeters = baseHeight;
+    let heightMeters = baseVitals.height;
+    let types = baseVitals.types;
+    let levitate = baseVitals.levitate;
     let displayName = baseName;
     if (formHint && Object.keys(forms).length) {
       const matched = matchFormEntry(forms, formHint);
       if (matched) {
         heightMeters = matched.height;
+        types = matched.types || types;
+        levitate = Boolean(matched.levitate);
         displayName = matched.name || baseName;
       }
     }
@@ -224,6 +268,9 @@
       name: displayName,
       form: formHint || "",
       heightMeters,
+      types,
+      levitate,
+      floatHint: computeFloatHint(slug, formHint || "", types, levitate),
       forms,
       sourceUrl: POKEDEX_BASE + encodeURIComponent(slug),
       source: "pokemondb-live",
@@ -347,11 +394,16 @@
     if (localDbData && localDbData[slug]) {
       const rec = localDbData[slug];
       const matchedForm = matchFormEntry(rec.forms, form);
+      const types = (matchedForm && matchedForm.types) || rec.types || [];
+      const levitate = Boolean(matchedForm ? matchedForm.levitate : rec.levitate);
       const entry = {
         slug,
         name: matchedForm ? matchedForm.name : rec.name,
         form,
         heightMeters: matchedForm ? matchedForm.height : rec.height,
+        types,
+        levitate,
+        floatHint: computeFloatHint(slug, form, types, levitate),
         sourceUrl: POKEDEX_BASE + encodeURIComponent(slug),
         source: "pokemondb-local-db",
         moves: null,
@@ -366,6 +418,9 @@
       name: slug.replace(/(^|-)([a-z])/g, (_, a, b) => a + b.toUpperCase()),
       form,
       heightMeters: DEFAULT_HEIGHT_M,
+      types: [],
+      levitate: false,
+      floatHint: computeFloatHint(slug, form, [], false),
       sourceUrl: POKEDEX_BASE + encodeURIComponent(slug),
       source: "fallback",
       moves: null,
