@@ -6,7 +6,7 @@
   "use strict";
 
   const SAVE_KEY = "pkar:save:v1";
-  const SHINY_ODDS = 1 / 256; // Slightly boosted for fun mobile AR testing
+  const SHINY_ODDS = 1 / 8192; // Probabilidad shiny clásica natural (Gen 2–5: 1 en 8192)
 
   function randInt(min, max) {
     return min + Math.floor(Math.random() * (max - min + 1));
