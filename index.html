@@ -44,7 +44,9 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 #arUI{display:none;position:fixed;inset:0;pointer-events:none;color:#fff}
 #arUI button{pointer-events:auto}
 #arTip{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));padding:10px 14px;border-radius:12px;background:var(--panel);text-align:center}
-#arBar{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 8px}
+#arBottom{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px;padding:0 8px}
+#arBar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#arBottom #pkRow{background:var(--panel);padding:8px 12px;border-radius:14px;margin:0;pointer-events:auto}
 #pkName{flex:1 1 150px;min-width:0;font:inherit;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:999px;padding:8px 14px;min-height:40px}
 #pkRow{align-items:center;flex-wrap:nowrap}
 #pkRow label{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:14px;margin:0;white-space:nowrap}
@@ -71,7 +73,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 </div></div>
 <div id="arUI">
  <div id="arTip">Apuntá al piso y mové el celular despacio.</div>
- <div id="arBar"><button id="arSmall">Más chico</button><button id="arBig">Más grande</button><button id="arPrev">◀ Anterior</button><button id="arNext">Siguiente ▶</button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div>
+ <div id="arBottom"><div id="arBar"><button id="arSmall">Más chico</button><button id="arBig">Más grande</button><button id="arPrev">◀ Anterior</button><button id="arNext">Siguiente ▶</button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -246,10 +248,10 @@ async function startAR(){
  try{
   ses=await navigator.xr.requestSession("immersive-ar",{requiredFeatures:["hit-test"],optionalFeatures:["dom-overlay","light-estimation"],domOverlay:{root:arUI}});
  }catch(e){say("No se pudo iniciar el AR: "+(e.message||e.name));return}
- ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
+ ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false);$("dock").insertBefore($("pkRow"),$("dock").firstChild)});
  ses.addEventListener("select",()=>{if(!placed&&tex&&reticle.visible){grp.position.setFromMatrixPosition(reticle.matrix);setPlaced(true)}});
  R.xr.setReferenceSpaceType("local");await R.xr.setSession(ses);
- arUI.style.display="block";setPlaced(false);reticle.visible=false;R.setAnimationLoop(onFrame);
+ arUI.style.display="block";$("arBottom").insertBefore($("pkRow"),$("arBar"));setPlaced(false);reticle.visible=false;R.setAnimationLoop(onFrame);
  try{hit=await ses.requestHitTestSource({space:await ses.requestReferenceSpace("viewer")})}catch(e){}
  try{probe=await ses.requestLightProbe()}catch(e){probe=null}
 
@@ -291,16 +293,19 @@ async function findSprite(raw,shiny){
 }
 async function load(raw,shiny){
  raw=raw.trim();if(!raw)return;
- const n=++reqN;say("Cargando "+raw+"…");
+ const n=++reqN;if(!ses)say("Cargando "+raw+"…");
  let f=await findSprite(raw,shiny),note="";
  if(!f&&shiny){f=await findSprite(raw,false);note="No hay versión shiny de «"+raw+"»; muestro la normal."}
  if(n!==reqN)return;
- if(!f){say("No encontré «"+raw+"». Escribilo en inglés, sin espacios ni símbolos (ej: mrmime, hooh, charizard-megax).");return}
+ if(!f){tell("No encontré «"+raw+"». Escribilo en inglés, sin espacios ni símbolos (ej: mrmime, hooh, charizard-megax).");return}
  current={id:f.id,name:f.id.replace(/(^|-)([a-z])/g,(m,a,b)=>a+b.toUpperCase()),src:f.src,cors:f.cors};
  img.src=f.src;render();
- say(note||(f.cors?"":"Se ve en modo cámara, pero para AR el sprite tiene que estar en la carpeta Sprites/ del repo."));
+ tell(note||(f.cors?"":"Se ve en modo cámara, pero para AR el sprite tiene que estar en la carpeta Sprites/ del repo."));
+ return true;
 }
-const go=()=>load($("pkName").value,$("pkShiny").checked);
+const tell=t=>{if(ses){if(t)arMsg(t)}else say(t)};
+const go=async()=>{if(await load($("pkName").value,$("pkShiny").checked)&&ses)await safeSheet()};
+$("pkRow").addEventListener("beforexrselect",e=>e.preventDefault());
 $("pkName").addEventListener("change",go);
 $("pkShiny").addEventListener("change",go);
 async function step(d){   // AR: Pokémon anterior / siguiente de la lista
