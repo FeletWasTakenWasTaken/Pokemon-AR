@@ -624,7 +624,7 @@ function onFrame(t,frame){
   const camOk=sampleXRCamera(frame,vp);
   if(!camOk&&probe){const e=frame.getLightEstimate(probe);if(e)arLight(e)}
   if(placed){
-   if(vp){const q=vp.transform.position;spr.rotation.y=Math.atan2(q.x-grp.position.x,q.z-grp.position.z)}
+   if(vp){const q=vp.transform.position, yaw=Math.atan2(q.x-grp.position.x,q.z-grp.position.z); spr.rotation.y=yaw; shd.rotation.y=yaw}
    updateArHud(false);
   }
  }
