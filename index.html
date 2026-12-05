@@ -39,8 +39,14 @@ label b{color:var(--ink);font-weight:500;float:right;font-variant-numeric:tabula
 input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 @media (max-width:360px){.grid{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+#sprite img{filter:url(#tint)}
+#glc{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
+#arUI{display:none;position:fixed;inset:0;pointer-events:none;color:#fff}
+#arUI button{pointer-events:auto}
+#arTip{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));padding:10px 14px;border-radius:12px;background:var(--panel);text-align:center}
+#arBar{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 8px}
 </style></head>
-<body><div id="app">
+<body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="tint" color-interpolation-filters="sRGB"><feColorMatrix id="tintM" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></svg><div id="app">
 <div id="stage">
  <div id="scene"></div>
  <video id="cam" playsinline muted autoplay></video>
@@ -52,11 +58,18 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
  <div class="row">
   <button id="camBtn">Iniciar cámara</button>
   <button id="flipBtn" hidden>Cambiar cámara</button>
+  <button id="arBtn" class="on">Colocar en el piso (AR)</button>
   <button id="resetBtn">Restablecer</button>
  </div>
  <details open><summary>Pokémon</summary><div class="grid" id="g-sprite"></div></details>
  <details><summary>Sombra</summary><div class="grid" id="g-shadow"></div></details>
+ <details><summary>Ambiente</summary><div class="grid" id="g-env"></div></details>
 </div></div>
+<div id="arUI">
+ <div id="arTip">Apuntá al piso y mové el celular despacio.</div>
+ <div id="arBar"><button id="arSmall">Más chico</button><button id="arBig">Más grande</button><button id="arNext">Otro Pokémon</button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 // Para cambiar o agregar un sprite: sumá una entrada acá (src puede ser una ruta como "assets/otro.gif").
 const SPRITES=[
@@ -70,7 +83,8 @@ const CONTROLS=[
  ["sprite","lift","Altura",0,220,1,0],
  ["shadow","sx","Ancho",.2,3,.05,1],["shadow","sy","Alto",.2,3,.05,1],
  ["shadow","op","Opacidad",0,1,.05,.55],["shadow","blur","Desenfoque",0,24,1,6],
- ["shadow","x","Horizontal",-160,160,1,0],["shadow","y","Vertical",-80,80,1,0]
+ ["shadow","x","Horizontal",-160,160,1,0],["shadow","y","Vertical",-80,80,1,0],
+ ["env","amt","Adaptar al ambiente",0,1,.05,.85],["env","min","Brillo mínimo",0,1,.05,.35]
 ];
 const $=id=>document.getElementById(id), root=document.documentElement;
 const img=$("img"), shadow=$("shadow"), spriteEl=$("sprite");
@@ -97,6 +111,7 @@ function render(){
  shadow.style.width=sw+"px"; shadow.style.height=sw*.25*S["shadow.sy"]+"px";
  shadow.style.opacity=S["shadow.op"]; shadow.style.filter="blur("+S["shadow.blur"]+"px)";
  shadow.style.setProperty("--shx",S["shadow.x"]+"px"); shadow.style.setProperty("--shy",S["shadow.y"]+"px");
+ tint2D(1);
 }
 function pick(s){
  current=s; img.src=s.src; setVal("sprite.lift",s.lift);
@@ -120,7 +135,7 @@ async function startCam(){
   if(pp&&pp.allowsFeature&&!pp.allowsFeature("camera")){const er=new Error("blocked");er.name="PolicyError";throw er}
   stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing}},audio:false});
   cam.srcObject=stream; await cam.play().catch(()=>{});
-  root.classList.add("cam-on"); $("camBtn").textContent="Detener cámara"; $("camBtn").classList.add("on");
+  root.classList.add("cam-on"); startSampling(); $("camBtn").textContent="Detener cámara"; $("camBtn").classList.add("on");
   $("flipBtn").hidden=false; say("");
  }catch(e){
   stopCam();
@@ -131,13 +146,131 @@ async function startCam(){
 }
 function stopCam(){
  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
- cam.srcObject=null; root.classList.remove("cam-on");
+ cam.srcObject=null; root.classList.remove("cam-on"); stopSampling();
  $("camBtn").textContent="Iniciar cámara"; $("camBtn").classList.remove("on"); $("flipBtn").hidden=true;
 }
 $("camBtn").onclick=()=>stream?stopCam():startCam();
 $("flipBtn").onclick=()=>{facing=facing==="environment"?"user":"environment";startCam()};
 addEventListener("pagehide",stopCam);
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&stream)stopCam()});
+
+/* ---- Color del ambiente ---- */
+// Multiplicador RGB a partir del color/brillo de la luz (valores 0..1). "Adaptar" = 0 lo desactiva.
+function lightFactor(r,g,b){
+ const amt=S["env.amt"], mn=S["env.min"], m=Math.max(r,g,b,1e-3);
+ const lum=Math.min(1,.2126*r+.7152*g+.0722*b), br=1-amt*(1-(mn+(1-mn)*lum));
+ return [r,g,b].map(v=>(1+amt*(v/m-1))*br);
+}
+/* Modo cámara 2D: promedio real de los píxeles del video */
+let sampTimer=null,lastRGB=null,cur2D=[1,1,1];
+const sCv=document.createElement("canvas"); sCv.width=sCv.height=8;
+const sCx=sCv.getContext("2d",{willReadFrequently:true});
+function tint2D(k=.15){
+ const f=lastRGB?lightFactor(...lastRGB):[1,1,1];
+ cur2D=cur2D.map((v,i)=>v+(f[i]-v)*k);
+ $("tintM").setAttribute("values",`${cur2D[0]} 0 0 0 0 0 ${cur2D[1]} 0 0 0 0 0 ${cur2D[2]} 0 0 0 0 0 1 0`);
+}
+function sample(){
+ if(!cam.videoWidth)return;
+ sCx.drawImage(cam,0,0,8,8); const d=sCx.getImageData(0,0,8,8).data; let r=0,g=0,b=0;
+ for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2]}
+ const n=64*255; lastRGB=[r/n,g/n,b/n]; tint2D();
+}
+function startSampling(){stopSampling();sampTimer=setInterval(sample,120)}
+function stopSampling(){clearInterval(sampTimer);sampTimer=null;lastRGB=null;tint2D(1)}
+
+/* ---- AR de piso: WebXR (hit-test + light-estimation) con three.js ---- */
+const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip");
+let R,sc3,cam3,reticle,grp,spr,shd,tex=null,lc,ses=null,hit=null,probe=null,placed=false,fr=[],fi=0,ft=0;
+const cTex=(w,h,fn)=>{const c=document.createElement("canvas");c.width=w;c.height=h;fn(c.getContext("2d"));return new THREE.CanvasTexture(c)};
+const flat=g=>g.rotateX(-Math.PI/2);
+function initGL(){
+ if(R)return;
+ R=new THREE.WebGLRenderer({alpha:true,antialias:true}); R.xr.enabled=true;
+ R.domElement.id="glc"; document.body.appendChild(R.domElement);
+ sc3=new THREE.Scene(); cam3=new THREE.PerspectiveCamera(); lc=new THREE.Color(1,1,1);
+ const grid=cTex(256,256,x=>{x.strokeStyle="#fff";x.lineWidth=2;
+  for(let i=0;i<=8;i++){const p=i*32;x.beginPath();x.moveTo(p,0);x.lineTo(p,256);x.moveTo(0,p);x.lineTo(256,p);x.stroke()}
+  x.globalCompositeOperation="destination-in";const g=x.createRadialGradient(128,128,10,128,128,128);
+  g.addColorStop(0,"#fff");g.addColorStop(1,"rgba(255,255,255,0)");x.fillStyle=g;x.fillRect(0,0,256,256)});
+ const disc=new THREE.Mesh(flat(new THREE.PlaneGeometry(1.4,1.4)),new THREE.MeshBasicMaterial({map:grid,transparent:true,depthWrite:false,opacity:.8}));
+ const ring=new THREE.Mesh(flat(new THREE.RingGeometry(.14,.17,40)),new THREE.MeshBasicMaterial({color:0xffc93c,transparent:true,depthWrite:false}));
+ disc.position.y=.001; disc.renderOrder=1; ring.renderOrder=1;
+ reticle=new THREE.Group(); reticle.matrixAutoUpdate=false; reticle.visible=false; reticle.add(disc,ring); sc3.add(reticle);
+ grp=new THREE.Group(); grp.visible=false; sc3.add(grp);
+ shd=new THREE.Mesh(flat(new THREE.PlaneGeometry(1,1)),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,
+  map:cTex(128,128,x=>{const g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,"#000");g.addColorStop(.55,"#000");g.addColorStop(1,"rgba(0,0,0,0)");x.fillStyle=g;x.fillRect(0,0,128,128)})}));
+ shd.renderOrder=2;
+ spr=new THREE.Mesh(new THREE.PlaneGeometry(1,1).translate(0,.5,0),new THREE.MeshBasicMaterial({transparent:true,alphaTest:.5,side:THREE.DoubleSide,toneMapped:false}));
+ spr.renderOrder=3; grp.add(shd,spr);
+}
+// Convierte el GIF en una tira de cuadros (una textura) para animarlo en 3D
+async function loadSheet(s){
+ let L=[];
+ try{
+  if(!("ImageDecoder" in window))throw 0;
+  const d=new ImageDecoder({data:await (await fetch(s.src)).arrayBuffer(),type:"image/gif"});
+  await d.tracks.ready; const n=d.tracks.selectedTrack.frameCount;
+  for(let i=0;i<n;i++){const {image}=await d.decode({frameIndex:i});L.push({b:await createImageBitmap(image),ms:Math.max(30,(image.duration||100000)/1000)});image.close()}
+ }catch(e){L=[{b:await createImageBitmap(img),ms:100}]}
+ const w=L[0].b.width,h=L[0].b.height,c=document.createElement("canvas");c.width=w*L.length;c.height=h;
+ const x=c.getContext("2d");x.imageSmoothingEnabled=false;L.forEach((f,i)=>x.drawImage(f.b,i*w,0));
+ if(tex)tex.dispose();
+ tex=new THREE.CanvasTexture(c);tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;tex.repeat.set(1/L.length,1);
+ fr=L.map(f=>f.ms);fi=0;ft=0;spr.userData.px=[w,h];spr.material.map=tex;spr.material.needsUpdate=true;
+}
+function arLight(e){
+ const c=e.sphericalHarmonicsCoefficients,p=e.primaryLightIntensity,k=.886;
+ const f=lightFactor(c[0]*k+p.x*.5,c[1]*k+p.y*.5,c[2]*k+p.z*.5);
+ lc.r+=(f[0]-lc.r)*.05;lc.g+=(f[1]-lc.g)*.05;lc.b+=(f[2]-lc.b)*.05;
+}
+function onFrame(t,frame){
+ if(frame){
+  const rs=R.xr.getReferenceSpace();
+  if(hit&&!placed){
+   const hr=frame.getHitTestResults(hit), p=hr.length&&hr[0].getPose(rs);
+   if(p&&p.transform.matrix[5]>.8){reticle.matrix.fromArray(p.transform.matrix);reticle.visible=true;arTip.textContent="Tocá la pantalla para colocar a "+current.name}
+   else{reticle.visible=false;arTip.textContent="Apuntá al piso y mové el celular despacio para detectar una superficie horizontal."}
+  }
+  if(probe){const e=frame.getLightEstimate(probe);if(e)arLight(e)}
+  if(placed){const vp=frame.getViewerPose(rs);if(vp){const q=vp.transform.position;spr.rotation.y=Math.atan2(q.x-grp.position.x,q.z-grp.position.z)}}
+ }
+ if(placed&&tex){
+  if(fr.length>1){ft=Math.min(ft+t-(onFrame.p||t),1000);while(ft>=fr[fi]){ft-=fr[fi];fi=(fi+1)%fr.length}tex.offset.x=fi/fr.length}
+  const [pw,ph]=spr.userData.px,k=.008*S["sprite.scale"]/3,w=pw*k,h=ph*k;   // ~0,7 m de alto a escala 3
+  spr.scale.set(w,h,1);spr.position.set(S["sprite.x"]*.004,S["sprite.lift"]*.004,0);
+  const sw=w*.7*S["shadow.sx"];shd.scale.set(sw,1,sw*.5*S["shadow.sy"]);
+  shd.position.set(S["shadow.x"]*.004,.003,S["shadow.y"]*.004);shd.material.opacity=S["shadow.op"];
+  spr.material.color.copy(lc);
+ }
+ onFrame.p=t;R.render(sc3,cam3);
+}
+function setPlaced(v){
+ placed=v;grp.visible=v;reticle.children[0].material.opacity=v?.3:.8;reticle.children[1].visible=!v;arTip.style.display=v?"none":"block";
+}
+async function startAR(){
+ if(!window.THREE){say("No cargó three.js (revisá la conexión).");return}
+ stopCam();initGL();say("");
+ try{
+  ses=await navigator.xr.requestSession("immersive-ar",{requiredFeatures:["hit-test"],optionalFeatures:["dom-overlay","light-estimation"],domOverlay:{root:arUI}});
+ }catch(e){say("No se pudo iniciar el AR: "+(e.message||e.name));return}
+ ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
+ ses.addEventListener("select",()=>{if(!placed&&tex&&reticle.visible){grp.position.setFromMatrixPosition(reticle.matrix);setPlaced(true)}});
+ R.xr.setReferenceSpaceType("local");await R.xr.setSession(ses);
+ arUI.style.display="block";setPlaced(false);reticle.visible=false;R.setAnimationLoop(onFrame);
+ try{hit=await ses.requestHitTestSource({space:await ses.requestReferenceSpace("viewer")})}catch(e){}
+ try{probe=await ses.requestLightProbe()}catch(e){probe=null}
+ await loadSheet(current);
+}
+function noAR(){arBtn.classList.remove("on");arBtn.dataset.no=1;arBtn.textContent="AR de piso no disponible"}
+arBtn.onclick=()=>arBtn.dataset.no?say("El AR de piso necesita Chrome en un Android compatible con ARCore, por HTTPS. Iphone y iPad no lo soportan en el navegador. Acá sigue el modo cámara con adaptación de color."):startAR();
+if(navigator.xr&&navigator.xr.isSessionSupported)navigator.xr.isSessionSupported("immersive-ar").then(ok=>{if(!ok)noAR()}).catch(noAR);else noAR();
+$("arRe").onclick=()=>setPlaced(false);
+$("arExit").onclick=()=>ses&&ses.end();
+$("arBig").onclick=()=>setVal("sprite.scale",Math.min(8,+(S["sprite.scale"]*1.2).toFixed(2)));
+$("arSmall").onclick=()=>setVal("sprite.scale",Math.max(1,+(S["sprite.scale"]/1.2).toFixed(2)));
+$("arNext").onclick=async()=>{pick(SPRITES[(SPRITES.indexOf(current)+1)%SPRITES.length]);await loadSheet(current)};
+arUI.querySelectorAll("button").forEach(b=>b.addEventListener("beforexrselect",e=>e.preventDefault()));
 
 pick(SPRITES[0]);
 </script></body></html>
