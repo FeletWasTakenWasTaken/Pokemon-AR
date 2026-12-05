@@ -59,7 +59,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 #pkRow label{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:14px;margin:0;white-space:nowrap}
 #pkRow label input{margin:0}
 </style></head>
-<body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="tint" color-interpolation-filters="sRGB"><feColorMatrix id="tintM" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></svg><div id="app">
+<body><svg width="1" height="1" style="position:fixed;left:-99px;top:-99px;pointer-events:none" aria-hidden="true"><filter id="tint" color-interpolation-filters="sRGB"><feColorMatrix id="tintM" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></svg><div id="app">
 <div id="stage">
  <div id="scene"></div>
  <video id="cam" playsinline muted autoplay></video>
@@ -165,13 +165,16 @@ function lightFactor(r,g,b){
  return [r,g,b].map(v=>(1+amt*(v/m-1))*br);
 }
 /* Modo cámara 2D: promedio real de los píxeles del video */
-let sampTimer=null,lastRGB=null,cur2D=[1,1,1];
+let sampTimer=null,lastRGB=null,cur2D=[1,1,1],tintFlip=0;
 const sCv=document.createElement("canvas"); sCv.width=sCv.height=8;
 const sCx=sCv.getContext("2d",{willReadFrequently:true});
-function tint2D(k=.15){
+function tint2D(k=.18){
  const f=lastRGB?lightFactor(...lastRGB):[1,1,1];
  cur2D=cur2D.map((v,i)=>v+(f[i]-v)*k);
- $("tintM").setAttribute("values",`${cur2D[0]} 0 0 0 0 0 ${cur2D[1]} 0 0 0 0 0 ${cur2D[2]} 0 0 0 0 0 1 0`);
+ $("tintM").setAttribute("values",`${cur2D[0].toFixed(4)} 0 0 0 0 0 ${cur2D[1].toFixed(4)} 0 0 0 0 0 ${cur2D[2].toFixed(4)} 0 0 0 0 0 1 0`);
+ // Fuerza repintado del filtro SVG en GIFs acelerados por GPU en Chrome/Android
+ tintFlip^=1;
+ img.style.filter=tintFlip?"url(#tint) brightness(1)":"url(#tint)";
 }
 function sample(){
  if(!cam.videoWidth)return;
@@ -184,7 +187,7 @@ function stopSampling(){clearInterval(sampTimer);sampTimer=null;lastRGB=null;tin
 
 /* ---- AR de piso: WebXR (hit-test + light-estimation + escala métrica real) con three.js ---- */
 const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip"), arMeta=$("arMeta"), arRealBtn=$("arReal");
-let R,sc3,cam3,reticle,grp,spr,shd,tex=null,lc,ses=null,hit=null,probe=null,placed=false,fr=[],fi=0,ft=0;
+let R,sc3,cam3,reticle,grp,spr,shd,tex=null,lc,ses=null,hit=null,probe=null,glBind=null,camFbo=null,camPx=new Uint8Array(4),lightMode="none",lastCamSampleAt=0,lastProbeAt=0,placed=false,fr=[],fi=0,ft=0;
 let arScaleMul=1; // 1.0 = escala 1:1 real según altura de pokemondb.net
 // Estimación métrica del terreno detectado en AR (1 unidad WebXR = 1 metro real calibrado por ARCore)
 const terrainEst={
@@ -205,18 +208,20 @@ function updateArHud(force){
  terrainEst.lastHudAt=now;
  const h=current.heightMeters||PokemonDB.DEFAULT_HEIGHT_M;
  const shownH=h*terrainEst.meterWorldUnit*arScaleMul;
+ const dotCol=lc?`rgb(${Math.round(Math.min(1,lc.r)*255)},${Math.round(Math.min(1,lc.g)*255)},${Math.round(Math.min(1,lc.b)*255)})`:"#fff";
+ const lightDot=`<span title="Luz ambiente (${lightMode})" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${dotCol};border:1px solid rgba(255,255,255,.55);vertical-align:-1px;margin-right:4px"></span>`;
  if(placed){
   arMeta.classList.add("placed");
   arMeta.style.display="block";
   const scaleTxt=Math.abs(arScaleMul-1)<.01?"1:1 real":`${arScaleMul.toFixed(2)}× (${shownH.toFixed(2)} m)`;
-  arMeta.innerHTML=`<b>${current.name}</b> · Altura Pokédex: <b>${h.toFixed(2)} m</b> · Escala: <b>${scaleTxt}</b>`;
+  arMeta.innerHTML=`${lightDot}<b>${current.name}</b> · Altura Pokédex: <b>${h.toFixed(2)} m</b> · Escala: <b>${scaleTxt}</b>`;
  }else if(terrainEst.ready){
   arMeta.classList.remove("placed");
   arMeta.style.display="block";
   const pxTxt=terrainEst.pxPerMeter>0?`1 m ≈ <b>${Math.round(terrainEst.pxPerMeter)} px</b>`:"1 m calibrado";
   const distTxt=`Dist: ${terrainEst.dist.toFixed(2)} m`;
   const camTxt=terrainEst.camHeight>0.05?` · Alt. cámara: ${terrainEst.camHeight.toFixed(2)} m`:"";
-  arMeta.innerHTML=`${pxTxt} · ${distTxt}${camTxt} · <b>${current.name}: ${h.toFixed(2)} m</b>`;
+  arMeta.innerHTML=`${lightDot}${pxTxt} · ${distTxt}${camTxt} · <b>${current.name}: ${h.toFixed(2)} m</b>`;
  }else{
   arMeta.style.display="none";
  }
@@ -323,10 +328,57 @@ async function loadSheet(s){
  tex=new THREE.CanvasTexture(c);tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;tex.repeat.set(1/L.length,1);
  fr=L.map(f=>f.ms);fi=0;ft=0;spr.userData.px=[w,h];spr.userData.bounds=bounds;spr.material.map=tex;spr.material.needsUpdate=true;
 }
+function applyArRgb(r,g,b,k=.15){
+ const f=lightFactor(r,g,b);
+ lc.r+=(f[0]-lc.r)*k;lc.g+=(f[1]-lc.g)*k;lc.b+=(f[2]-lc.b)*k;
+}
 function arLight(e){
- const c=e.sphericalHarmonicsCoefficients,p=e.primaryLightIntensity,k=.886;
- const f=lightFactor(c[0]*k+p.x*.5,c[1]*k+p.y*.5,c[2]*k+p.z*.5);
- lc.r+=(f[0]-lc.r)*.05;lc.g+=(f[1]-lc.g)*.05;lc.b+=(f[2]-lc.b)*.05;
+ const c=e.sphericalHarmonicsCoefficients,p=e.primaryLightIntensity;
+ if(!c||!p)return false;
+ // L00 * Y00 (0.2821) = radiancia ambiente media lineal; sumamos luz direccional principal
+ const rLin=Math.max(0,(c[0]||0)*.2821+(p.x||0)*.35);
+ const gLin=Math.max(0,(c[1]||0)*.2821+(p.y||0)*.35);
+ const bLin=Math.max(0,(c[2]||0)*.2821+(p.z||0)*.35);
+ if(rLin+gLin+bLin<1e-4)return false;
+ // Tone-mapping suave + conversión lineal → sRGB para que luz baja/cálida/fría sea bien visible
+ const toSrgb=x=>Math.pow(x/(x+.45),1/2.2);
+ applyArRgb(toSrgb(rLin),toSrgb(gLin),toSrgb(bLin),.15);
+ lightMode="light-probe";
+ lastProbeAt=performance.now();
+ return true;
+}
+// Respaldo: si light-estimation no entrega datos en el dispositivo, muestreamos la textura de cámara WebXR
+function sampleXRCamera(frame,vp){
+ if(!glBind||!vp||!vp.views||!vp.views.length)return;
+ const now=performance.now();
+ if(now-lastCamSampleAt<180)return;
+ lastCamSampleAt=now;
+ try{
+  const view=vp.views[0];
+  if(!view.camera)return;
+  const camTex=glBind.getCameraImage(view.camera);
+  if(!camTex)return;
+  const gl=R.getContext();
+  const prevFbo=gl.getParameter(gl.FRAMEBUFFER_BINDING);
+  if(!camFbo)camFbo=gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,camFbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,camTex,0);
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE){
+   const w=view.camera.width||640, h=view.camera.height||480;
+   let r=0,g=0,b=0,n=0;
+   const pts=[[.25,.25],[.5,.25],[.75,.25],[.25,.5],[.5,.5],[.75,.5],[.25,.75],[.5,.75],[.75,.75]];
+   for(const [ux,uy] of pts){
+    gl.readPixels(Math.floor(w*ux),Math.floor(h*uy),1,1,gl.RGBA,gl.UNSIGNED_BYTE,camPx);
+    r+=camPx[0];g+=camPx[1];b+=camPx[2];n++;
+   }
+   if(n){
+    applyArRgb(r/(n*255),g/(n*255),b/(n*255),.22);
+    lightMode="xr-camera";
+   }
+  }
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,null,0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);
+ }catch(_){}
 }
 function onFrame(t,frame){
  if(frame){
@@ -344,8 +396,13 @@ function onFrame(t,frame){
     arTip.textContent="Apuntá al piso y mové el celular despacio para detectar una superficie horizontal.";
    }
   }
-  if(probe){const e=frame.getLightEstimate(probe);if(e)arLight(e)}
-  if(placed&&vp){const q=vp.transform.position;spr.rotation.y=Math.atan2(q.x-grp.position.x,q.z-grp.position.z)}
+  let gotLight=false;
+  if(probe){const e=frame.getLightEstimate(probe);if(e)gotLight=arLight(e)}
+  if(!gotLight&&performance.now()-lastProbeAt>1200)sampleXRCamera(frame,vp);
+  if(placed){
+   if(vp){const q=vp.transform.position;spr.rotation.y=Math.atan2(q.x-grp.position.x,q.z-grp.position.z)}
+   updateArHud(false);
+  }
  }
  if(placed&&tex){
   if(fr.length>1){ft=Math.min(ft+t-(onFrame.p||t),1000);while(ft>=fr[fi]){ft-=fr[fi];fi=(fi+1)%fr.length}tex.offset.x=fi/fr.length}
@@ -375,15 +432,16 @@ async function startAR(){
  if(!window.THREE){say("No cargó three.js (revisá la conexión).");return}
  stopCam();initGL();say("");
  try{
-  ses=await navigator.xr.requestSession("immersive-ar",{requiredFeatures:["hit-test"],optionalFeatures:["dom-overlay","light-estimation"],domOverlay:{root:arUI}});
+  ses=await navigator.xr.requestSession("immersive-ar",{requiredFeatures:["hit-test"],optionalFeatures:["dom-overlay","light-estimation","camera-access"],domOverlay:{root:arUI}});
  }catch(e){say("No se pudo iniciar el AR: "+(e.message||e.name));return}
- ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;arUI.style.display="none";arMeta.style.display="none";R.setAnimationLoop(null);setPlaced(false);$("dock").insertBefore($("pkRow"),$("dock").firstChild)});
+ ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;lightMode="none";arUI.style.display="none";arMeta.style.display="none";R.setAnimationLoop(null);setPlaced(false);$("dock").insertBefore($("pkRow"),$("dock").firstChild)});
  ses.addEventListener("select",()=>{if(!placed&&tex&&reticle.visible){grp.position.setFromMatrixPosition(reticle.matrix);setPlaced(true)}});
  R.xr.setReferenceSpaceType("local");await R.xr.setSession(ses);
- arScaleMul=1;resetTerrainEst();
+ arScaleMul=1;lc.setRGB(1,1,1);lightMode="none";lastProbeAt=0;lastCamSampleAt=0;resetTerrainEst();
+ try{glBind=window.XRWebGLBinding?new XRWebGLBinding(ses,R.getContext()):null}catch(_){glBind=null}
  arUI.style.display="block";$("arBottom").insertBefore($("pkRow"),$("arBar"));setPlaced(false);reticle.visible=false;R.setAnimationLoop(onFrame);
  try{hit=await ses.requestHitTestSource({space:await ses.requestReferenceSpace("viewer")})}catch(e){}
- try{probe=await ses.requestLightProbe()}catch(e){probe=null}
+ try{probe=await ses.requestLightProbe({reflectionFormat:"srgba8"})}catch(e){try{probe=await ses.requestLightProbe()}catch(_){probe=null}}
 
  await safeSheet();
 }
