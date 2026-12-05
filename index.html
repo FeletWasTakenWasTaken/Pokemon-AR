@@ -98,7 +98,7 @@ const CONTROLS=[
 ];
 const $=id=>document.getElementById(id), root=document.documentElement;
 const img=$("img"), shadow=$("shadow"), spriteEl=$("sprite");
-const S={}; let current={name:"",id:"",heightMeters:0.7,dbUrl:"https://pokemondb.net/pokedex",dbSource:""};
+const S={}; let current={name:"",id:"",heightMeters:0.7,weightKg:15,floatHint:"auto",dbUrl:"https://pokemondb.net/pokedex",dbSource:""};
 
 /* ---- Controles ---- */
 const inputs={};
@@ -201,7 +201,8 @@ function stopSampling(){clearInterval(sampTimer);sampTimer=null;lastRGB=null;tin
 
 /* ---- AR de piso: WebXR (hit-test + light-estimation + escala métrica real) con three.js ---- */
 const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip"), arMeta=$("arMeta"), arRealBtn=$("arReal");
-let R,sc3,cam3,reticle,grp,spr,shd,tex=null,lc,ses=null,hit=null,probe=null,glBind=null,camRT=null,camSc=null,camCam=null,camThreeTex=null,camBuf=new Uint8Array(64),camSampleBad=false,lightMode="none",lastCamSampleAt=0,lastCamOkAt=0,placed=false,fr=[],fi=0,ft=0;
+let R,sc3,cam3,reticle,grp,spr,shd,dustGrp,dustTex=null,dustList=[],tex=null,lc,ses=null,hit=null,probe=null,glBind=null,camRT=null,camSc=null,camCam=null,camThreeTex=null,camBuf=new Uint8Array(64),groundRGB=[.5,.5,.5],camSampleBad=false,lightMode="none",lastCamSampleAt=0,lastCamOkAt=0,placed=false,fr=[],fi=0,ft=0;
+const dropAnim={active:false,phase:"idle",t:0,y:0,vy:0,startY:0,squashT:0,squashAmt:0,landed:false};
 let arScaleMul=1; // 1.0 = escala 1:1 real según altura de pokemondb.net
 // Estimación métrica del terreno detectado en AR (1 unidad WebXR = 1 metro real calibrado por ARCore)
 const terrainEst={
@@ -297,7 +298,117 @@ function initGL(){
   map:cTex(128,128,x=>{const g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,"#000");g.addColorStop(.55,"#000");g.addColorStop(1,"rgba(0,0,0,0)");x.fillStyle=g;x.fillRect(0,0,128,128)})}));
  shd.renderOrder=2;
  spr=new THREE.Mesh(new THREE.PlaneGeometry(1,1).translate(0,.5,0),new THREE.MeshBasicMaterial({transparent:true,alphaTest:.5,side:THREE.DoubleSide,toneMapped:false}));
- spr.renderOrder=3; grp.add(shd,spr);
+ spr.renderOrder=3;
+ // Textura pixel-art estilo Gen 5 para las nubes de polvo al aterrizar
+ dustTex=cTex(16,16,x=>{
+  x.clearRect(0,0,16,16);
+  const px=(cx,cy,r,col)=>{x.fillStyle=col;for(let py=0;py<16;py++)for(let px0=0;px0<16;px0++)if((px0-cx)*(px0-cx)+(py-cy)*(py-cy)<=r*r)x.fillRect(px0,py,1,1)};
+  px(8,9,5.6,"#c8c8c8"); px(5,9,3.8,"#d4d4d4"); px(11,9,3.8,"#c0c0c0"); px(8,6,4.2,"#e8e8e8"); px(6,7,3.2,"#ffffff");
+ });
+ dustTex.magFilter=dustTex.minFilter=THREE.NearestFilter; dustTex.generateMipmaps=false;
+ dustGrp=new THREE.Group();
+ grp.add(shd,spr,dustGrp);
+}
+
+/* ---- Caída estilo Gen 5 + partículas de polvo según peso y color del suelo ---- */
+function clearDust(){
+ while(dustList.length){
+  const p=dustList.pop();
+  if(dustGrp)dustGrp.remove(p.m);
+  p.m.geometry.dispose(); p.m.material.dispose();
+ }
+}
+// Clasifica el color del piso muestreado por la cámara: pasto/tierra → marrón, asfalto/cemento → gris
+function pickDustBaseColor(rgb){
+ const [r,g,b]=rgb||[.5,.5,.5];
+ const mx=Math.max(r,g,b), mn=Math.min(r,g,b), sat=mx>.01?(mx-mn)/mx:0;
+ const isGrass=g>r*1.06&&g>b*1.12&&sat>.14;
+ const isEarth=r>b*1.14&&r>=g*.94&&sat>.14;
+ if(isGrass)return [.56,.42,.27];   // pasto → tierra marrón
+ if(isEarth)return [.62,.47,.31];   // tierra / madera / arena → marrón claro
+ return [.58,.60,.63];              // asfalto / piedra / vereda → gris
+}
+// Escala de partículas según peso oficial (kg): <= 5 kg no levanta nada; luego escala logarítmicamente
+function dustSpecForWeight(kg,visW,targetH){
+ if(!Number.isFinite(kg)||kg<=5)return null;
+ const s=Math.min(1,Math.max(0,(Math.log10(kg)-Math.log10(5))/2)); // 5kg=0, 10kg=.15, 50kg=.5, 500kg=1
+ return {
+  count:Math.round(5+s*17),
+  size:Math.max(.045,Math.min(.46,(visW*.14+.045)*(.48+s*1.12))),
+  life:.42+s*1.05,
+  speed:(.26+s*.92)*Math.max(.6,Math.min(2.1,targetH)),
+  upSpeed:.13+s*.40,
+  squash:.05+s*.14
+ };
+}
+function spawnLandingDust(kg,visW,targetH){
+ if(!dustGrp||!dustTex)return 0;
+ const spec=dustSpecForWeight(kg,visW,targetH);
+ if(!spec)return 0;
+ const base=pickDustBaseColor(groundRGB);
+ const ringR=Math.max(.05,visW*.28);
+ for(let i=0;i<spec.count;i++){
+  const ang=(i/spec.count)*Math.PI*2+(Math.random()-.5)*.45;
+  const spd=spec.speed*(.65+Math.random()*.65);
+  const vShade=.86+Math.random()*.26;
+  const col=new THREE.Color(
+   Math.min(1,base[0]*vShade*lc.r),
+   Math.min(1,base[1]*vShade*lc.g),
+   Math.min(1,base[2]*vShade*lc.b)
+  );
+  const mat=new THREE.MeshBasicMaterial({map:dustTex,color:col,transparent:true,opacity:.92,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat);
+  m.renderOrder=4;
+  const sz=spec.size*(.7+Math.random()*.65);
+  m.position.set(Math.cos(ang)*ringR,sz*.35,Math.sin(ang)*ringR);
+  m.scale.set(sz*.65,sz*.65,1);
+  dustGrp.add(m);
+  dustList.push({
+   m,
+   vx:Math.cos(ang)*spd,
+   vy:spec.upSpeed*(.6+Math.random()*.75),
+   vz:Math.sin(ang)*spd,
+   age:0,
+   life:spec.life*(.75+Math.random()*.45),
+   baseSize:sz
+  });
+ }
+ return spec.squash;
+}
+function updateDust(dt,camPos){
+ for(let i=dustList.length-1;i>=0;i--){
+  const p=dustList[i];
+  p.age+=dt;
+  if(p.age>=p.life){
+   dustGrp.remove(p.m);
+   p.m.geometry.dispose(); p.m.material.dispose();
+   dustList.splice(i,1);
+   continue;
+  }
+  const u=p.age/p.life;
+  const drag=Math.exp(-dt*3.2);
+  p.vx*=drag; p.vz*=drag;
+  p.vy=p.vy*Math.exp(-dt*2.4)+.04*dt;
+  p.m.position.x+=p.vx*dt;
+  p.m.position.y=Math.max(.015,p.m.position.y+p.vy*dt);
+  p.m.position.z+=p.vz*dt;
+  const grow=p.baseSize*(.7+u*.85);
+  p.m.scale.set(grow,grow,1);
+  p.m.material.opacity=(1-u)*(1-u)*.92;
+  if(camPos)p.m.rotation.y=Math.atan2(camPos.x-(grp.position.x+p.m.position.x),camPos.z-(grp.position.z+p.m.position.z));
+ }
+}
+function triggerEntryDrop(){
+ clearDust();
+ if(isCurrentFloating()){
+  dropAnim.active=false; dropAnim.phase="idle"; dropAnim.y=0; dropAnim.squashT=0;
+  return;
+ }
+ const targetH=(current.heightMeters||PokemonDB.DEFAULT_HEIGHT_M)*terrainEst.meterWorldUnit*arScaleMul;
+ const startY=Math.max(.32,Math.min(1.4,targetH*.85));
+ dropAnim.active=true; dropAnim.phase="hang"; dropAnim.t=0;
+ dropAnim.startY=startY; dropAnim.y=startY; dropAnim.vy=0;
+ dropAnim.squashT=0; dropAnim.squashAmt=0; dropAnim.landed=false;
 }
 
 // Mide los límites visibles (píxeles opacos) del sprite para que la altura real en metros
@@ -432,6 +543,10 @@ function sampleXRCamera(frame,vp){
   if(a>0){
    const n=16*255;
    applyArRgb(r/n,g/n,b/n,.25);
+   // Muestreamos los 4 píxeles centrales (zona del suelo/retícula) para distinguir pasto/tierra vs asfalto
+   let gr=0,gg=0,gb=0;
+   for(const idx of [5,6,9,10]){const o=idx*4;gr+=camBuf[o];gg+=camBuf[o+1];gb+=camBuf[o+2]}
+   groundRGB=[gr/(4*255),gg/(4*255),gb/(4*255)];
    lightMode="xr-camera";
    lastCamOkAt=now;
    return true;
@@ -467,7 +582,8 @@ function onFrame(t,frame){
    updateArHud(false);
   }
  }
- if(placed&&tex){
+  if(placed&&tex){
+  const dt=Math.min(.05,Math.max(.001,(t-(onFrame.p||t))/1000));
   if(fr.length>1){ft=Math.min(ft+t-(onFrame.p||t),1000);while(ft>=fr[fi]){ft-=fr[fi];fi=(fi+1)%fr.length}tex.offset.x=fi/fr.length}
   // Cálculo de tamaño real: altura oficial de pokemondb.net × escala métrica del terreno × multiplicador
   const [pw,ph]=spr.userData.px;
@@ -475,27 +591,59 @@ function onFrame(t,frame){
   const targetHeightM=(current.heightMeters||PokemonDB.DEFAULT_HEIGHT_M)*terrainEst.meterWorldUnit*arScaleMul;
   const metersPerPx=targetHeightM/b.contentH;
   const w=pw*metersPerPx, h=ph*metersPerPx;
-  const footOffset=-b.bottomPad*metersPerPx;
-  // Levitación automática para Pokémon flotantes (DB: Levitate/Flying/lista + análisis de animación GIF)
-  const flt=isCurrentFloating();
-  const hoverBase=flt?Math.max(.18,Math.min(.85,targetHeightM*.35)):0;
-  const hoverBob=flt?Math.sin(t*.0026)*Math.min(.045,hoverBase*.14):0;
-  const hoverM=hoverBase+hoverBob;
-  spr.scale.set(w,h,1);
-  spr.position.set(S["sprite.x"]*.004,footOffset+hoverM+S["sprite.lift"]*.004,0);
   const visW=b.contentW*metersPerPx;
-  const shFactor=flt?1/(1+hoverM*.65):1;
+  const footOffset=-b.bottomPad*metersPerPx;
+  // Levitación automática para Pokémon flotantes vs caída estilo Gen 5 para Pokémon de piso
+  const flt=isCurrentFloating();
+  let extraY=0, sxMul=1, syMul=1;
+  if(flt){
+   const hoverBase=Math.max(.18,Math.min(.85,targetHeightM*.35));
+   const hoverBob=Math.sin(t*.0026)*Math.min(.045,hoverBase*.14);
+   extraY=hoverBase+hoverBob;
+  }else if(dropAnim.active){
+   dropAnim.t+=dt;
+   if(dropAnim.phase==="hang"){
+    const pop=Math.min(1,dropAnim.t/.12);
+    const sPop=.65+.35*pop;
+    sxMul=sPop; syMul=sPop;
+    extraY=dropAnim.startY;
+    if(dropAnim.t>=.18){dropAnim.phase="fall";dropAnim.vy=0}
+   }else if(dropAnim.phase==="fall"){
+    dropAnim.vy+=11.5*dt;
+    dropAnim.y=Math.max(0,dropAnim.y-dropAnim.vy*dt);
+    extraY=dropAnim.y;
+    if(dropAnim.y<=0){
+     dropAnim.phase="squash"; dropAnim.squashT=0;
+     dropAnim.squashAmt=spawnLandingDust(current.weightKg,visW,targetHeightM)||.04;
+    }
+   }else if(dropAnim.phase==="squash"){
+    dropAnim.squashT+=dt;
+    const u=Math.min(1,dropAnim.squashT/.16);
+    const k=Math.sin(u*Math.PI)*dropAnim.squashAmt;
+    sxMul=1+k; syMul=1-k;
+    if(u>=1){dropAnim.active=false;dropAnim.phase="idle"}
+   }
+  }
+  spr.scale.set(w*sxMul,h*syMul,1);
+  spr.position.set(S["sprite.x"]*.004,footOffset+extraY+S["sprite.lift"]*.004,0);
+  const shFactor=extraY>0?1/(1+extraY*(flt?.65:1.1)):1;
   const sw=visW*.85*S["shadow.sx"]*shFactor;
   shd.scale.set(sw,1,sw*.55*S["shadow.sy"]);
   shd.position.set(S["shadow.x"]*.004,.003,S["shadow.y"]*.004);
-  shd.material.opacity=S["shadow.op"]*(flt?Math.max(.45,shFactor):1);
+  shd.material.opacity=S["shadow.op"]*(extraY>0?Math.max(.35,shFactor):1);
   spr.material.color.copy(lc);
+  if(dustList.length){
+   const rs=R.xr.getReferenceSpace();
+   const vpNow=frame&&frame.getViewerPose(rs);
+   updateDust(dt,vpNow?vpNow.transform.position:null);
+  }
  }
  onFrame.p=t;R.render(sc3,cam3);
 }
 function setPlaced(v){
  placed=v;grp.visible=v;reticle.children[0].material.opacity=v?.28:.85;reticle.children[1].visible=!v;arTip.style.display=v?"none":"block";
- if(!v)resetTerrainEst();
+ if(!v){resetTerrainEst();clearDust();dropAnim.active=false}
+ else{triggerEntryDrop()}
  updateArHud(true);
 }
 async function startAR(){
@@ -551,9 +699,11 @@ async function findSprite(raw,shiny){
  return null;
 }
 function updateHeightInfo(){
- const h=current.heightMeters;
+ const h=current.heightMeters, kg=current.weightKg;
+ const hTxt=Number.isFinite(h)?`${h.toFixed(2)} m`:"—";
+ const wTxt=Number.isFinite(kg)?` · ${kg} kg`:"";
  const fltTxt=isCurrentFloating()?" · Flota":"";
- $("pkHeightVal").textContent=(Number.isFinite(h)?`${h.toFixed(2)} m`:"—")+fltTxt;
+ $("pkHeightVal").textContent=hTxt+wTxt+fltTxt;
  const link=$("pkDbLink");
  link.href=current.dbUrl||PokemonDB.POKEDEX_BASE;
  link.textContent=current.dbUrl?current.dbUrl.replace("https://","")+" ↗":"pokemondb.net ↗";
@@ -575,6 +725,7 @@ async function load(raw,shiny){
   src:f.src,
   cors:f.cors,
   heightMeters:db.heightMeters||PokemonDB.DEFAULT_HEIGHT_M,
+  weightKg:db.weightKg??PokemonDB.DEFAULT_WEIGHT_KG,
   floatHint:db.floatHint||"auto",
   dbUrl:db.sourceUrl||PokemonDB.POKEDEX_BASE,
   dbSource:db.source||""
@@ -600,7 +751,7 @@ async function init(){
 }
 function arMsg(t){arTip.textContent=t;arTip.style.display="block";clearTimeout(arMsg.t);if(placed)arMsg.t=setTimeout(()=>arTip.style.display="none",5000)}
 async function safeSheet(){
- try{await loadSheet(current)}
+ try{await loadSheet(current);if(placed)triggerEntryDrop()}
  catch(e){tex=null;arMsg("«"+current.name+"» no se puede usar en AR (el servidor no da permiso). Bajalo a la carpeta sprites/ del repo o elegí otro con «Otro Pokémon».")}
 }
 

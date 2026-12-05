@@ -17,8 +17,9 @@
 
   const POKEDEX_BASE = "https://pokemondb.net/pokedex/";
   const LOCAL_DB_URL = "data/pokedex.json";
-  const CACHE_PREFIX = "pkdb:v2:";
+  const CACHE_PREFIX = "pkdb:v3:";
   const DEFAULT_HEIGHT_M = 0.7;
+  const DEFAULT_WEIGHT_KG = 15;
 
   // Flying-type Pokémon that walk/stand on the ground in Gen 5 sprites
   const GROUNDED_EXCEPTIONS = new Set([
@@ -182,9 +183,19 @@
     return Number.isFinite(val) && val > 0 ? val : null;
   }
 
+  function parseWeightText(text) {
+    if (!text) return null;
+    const normalized = text.replace(/\u00a0/g, " ");
+    const m = normalized.match(/(\d+(?:\.\d+)?)\s*kg\b/i);
+    if (!m) return null;
+    const val = parseFloat(m[1]);
+    return Number.isFinite(val) && val > 0 ? val : null;
+  }
+
   function extractVitals(container) {
-    if (!container) return { height: null, types: [], levitate: false };
+    if (!container) return { height: null, weight: null, types: [], levitate: false };
     let height = null;
+    let weight = null;
     const types = [];
     let levitate = false;
     const rows = container.querySelectorAll("table.vitals-table tr, tr");
@@ -196,6 +207,9 @@
       if (height === null && /^height$/i.test(label)) {
         const h = parseHeightText(td.textContent);
         if (h !== null) height = h;
+      } else if (weight === null && /^weight$/i.test(label)) {
+        const w = parseWeightText(td.textContent);
+        if (w !== null) weight = w;
       } else if (!types.length && /^type$/i.test(label)) {
         td.querySelectorAll("a.type-icon").forEach((a) => {
           const t = a.textContent.trim().toLowerCase();
@@ -205,7 +219,7 @@
         if (/\blevitate\b/i.test(td.textContent)) levitate = true;
       }
     }
-    return { height, types, levitate };
+    return { height, weight, types, levitate };
   }
 
   /**
@@ -218,7 +232,7 @@
     const baseName = h1 ? h1.textContent.trim() : slug;
 
     const forms = {};
-    let baseVitals = { height: null, types: [], levitate: false };
+    let baseVitals = { height: null, weight: null, types: [], levitate: false };
 
     // pokemondb puts form vitals inside the first .sv-tabs-wrapper (tab-basic-*)
     const tabWrappers = doc.querySelectorAll(".sv-tabs-wrapper");
@@ -240,7 +254,7 @@
           .trim()
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-|-$/g, "");
-        if (formKey) forms[formKey] = { name: label, height: v.height, types: v.types, levitate: v.levitate };
+        if (formKey) forms[formKey] = { name: label, height: v.height, weight: v.weight, types: v.types, levitate: v.levitate };
       });
       if (foundVitals) break;
     }
@@ -250,6 +264,7 @@
     }
 
     let heightMeters = baseVitals.height;
+    let weightKg = baseVitals.weight;
     let types = baseVitals.types;
     let levitate = baseVitals.levitate;
     let displayName = baseName;
@@ -257,6 +272,7 @@
       const matched = matchFormEntry(forms, formHint);
       if (matched) {
         heightMeters = matched.height;
+        weightKg = matched.weight ?? weightKg;
         types = matched.types || types;
         levitate = Boolean(matched.levitate);
         displayName = matched.name || baseName;
@@ -268,6 +284,7 @@
       name: displayName,
       form: formHint || "",
       heightMeters,
+      weightKg: weightKg ?? DEFAULT_WEIGHT_KG,
       types,
       levitate,
       floatHint: computeFloatHint(slug, formHint || "", types, levitate),
@@ -396,11 +413,13 @@
       const matchedForm = matchFormEntry(rec.forms, form);
       const types = (matchedForm && matchedForm.types) || rec.types || [];
       const levitate = Boolean(matchedForm ? matchedForm.levitate : rec.levitate);
+      const weightKg = (matchedForm && matchedForm.weight) ?? rec.weight ?? DEFAULT_WEIGHT_KG;
       const entry = {
         slug,
         name: matchedForm ? matchedForm.name : rec.name,
         form,
         heightMeters: matchedForm ? matchedForm.height : rec.height,
+        weightKg,
         types,
         levitate,
         floatHint: computeFloatHint(slug, form, types, levitate),
@@ -418,6 +437,7 @@
       name: slug.replace(/(^|-)([a-z])/g, (_, a, b) => a + b.toUpperCase()),
       form,
       heightMeters: DEFAULT_HEIGHT_M,
+      weightKg: DEFAULT_WEIGHT_KG,
       types: [],
       levitate: false,
       floatHint: computeFloatHint(slug, form, [], false),
@@ -436,10 +456,12 @@
   global.PokemonDB = {
     POKEDEX_BASE,
     DEFAULT_HEIGHT_M,
+    DEFAULT_WEIGHT_KG,
     getPokemon,
     resolveSpriteId,
     parsePokemonPage,
     parseHeightText,
+    parseWeightText,
     preload: loadLocalDb,
   };
 })(window);

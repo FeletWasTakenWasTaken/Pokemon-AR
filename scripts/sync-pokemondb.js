@@ -97,10 +97,13 @@ function parseHeightWeightTable(html, levitateSet) {
     );
     // Columns: [0]=Height(ft), [1]=Height(m), [2]=Weight(lbs), [3]=Weight(kgs), [4]=BMI
     const heightM = parseFloat(numCells[1]);
+    const weightKg = parseFloat(numCells[3]);
     if (!Number.isFinite(heightM) || heightM <= 0) continue;
+    const validWeight = Number.isFinite(weightKg) && weightKg > 0 ? weightKg : null;
 
     if (!pokemon[slug]) {
       pokemon[slug] = { slug, name: baseName, height: heightM, types };
+      if (validWeight !== null) pokemon[slug].weight = validWeight;
       if (!formName && hasLevitate) pokemon[slug].levitate = true;
     }
 
@@ -112,11 +115,13 @@ function parseHeightWeightTable(html, levitateSet) {
         : normKey(formName.replace(new RegExp(baseName, "i"), "").trim());
       if (!formKey) formKey = normKey(formName);
       const formObj = { name: formName, height: heightM, types };
+      if (validWeight !== null) formObj.weight = validWeight;
       if (hasLevitate) formObj.levitate = true;
       pokemon[slug].forms[formKey] = formObj;
     } else {
-      // Base form height & types
+      // Base form height, weight & types
       pokemon[slug].height = heightM;
+      if (validWeight !== null) pokemon[slug].weight = validWeight;
       pokemon[slug].types = types;
       if (hasLevitate) pokemon[slug].levitate = true;
     }
