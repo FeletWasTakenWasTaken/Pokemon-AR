@@ -44,6 +44,13 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 #arUI{display:none;position:fixed;inset:0;pointer-events:none;color:#fff}
 #arUI button{pointer-events:auto}
 #arTip{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));padding:10px 14px;border-radius:12px;background:var(--panel);text-align:center}
+#arMeta{position:absolute;left:12px;right:12px;top:calc(62px + env(safe-area-inset-top,0px));padding:6px 12px;border-radius:10px;background:rgba(13,15,20,.72);font-size:12px;color:#d6dce8;text-align:center;font-variant-numeric:tabular-nums;display:none}
+#arMeta.placed{top:calc(12px + env(safe-area-inset-top,0px))}
+#arMeta b{color:var(--acc);font-weight:600}
+#pkInfo{font-size:12px;color:var(--mut);margin:-2px 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#pkInfo b{color:var(--ink);font-weight:600}
+#pkInfo a{color:var(--acc);text-decoration:none}
+#pkInfo a:hover{text-decoration:underline}
 #arBottom{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px;padding:0 8px}
 #arBar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 #arBottom #pkRow{background:var(--panel);padding:8px 12px;border-radius:14px;margin:0;pointer-events:auto}
@@ -61,6 +68,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 </div>
 <div id="dock">
  <div class="row" id="pkRow"><label for="pkName">Pokémon:</label><input id="pkName" list="pklist" type="text" placeholder="ej: garchomp" autocomplete="off" autocapitalize="none" spellcheck="false"><label><input type="checkbox" id="pkShiny">Shiny</label><datalist id="pklist"></datalist></div>
+ <div id="pkInfo">Altura Pokédex: <b id="pkHeightVal">…</b> <a id="pkDbLink" href="https://pokemondb.net/pokedex" target="_blank" rel="noopener">pokemondb.net ↗</a></div>
  <div class="row">
   <button id="camBtn">Iniciar cámara</button>
   <button id="flipBtn" hidden>Cambiar cámara</button>
@@ -73,9 +81,11 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 </div></div>
 <div id="arUI">
  <div id="arTip">Apuntá al piso y mové el celular despacio.</div>
- <div id="arBottom"><div id="arBar"><button id="arSmall">Más chico</button><button id="arBig">Más grande</button><button id="arPrev">◀ Anterior</button><button id="arNext">Siguiente ▶</button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div></div>
+ <div id="arMeta"></div>
+ <div id="arBottom"><div id="arBar"><button id="arSmall">Más chico</button><button id="arReal" class="on">1:1 Real</button><button id="arBig">Más grande</button><button id="arPrev">◀ Anterior</button><button id="arNext">Siguiente ▶</button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="pokedex-db.js"></script>
 <script>
 // [grupo, clave, etiqueta, min, max, paso, valor inicial]
 const CONTROLS=[
@@ -88,7 +98,7 @@ const CONTROLS=[
 ];
 const $=id=>document.getElementById(id), root=document.documentElement;
 const img=$("img"), shadow=$("shadow"), spriteEl=$("sprite");
-const S={}; let current={name:"",id:""};
+const S={}; let current={name:"",id:"",heightMeters:0.7,dbUrl:"https://pokemondb.net/pokedex",dbSource:""};
 
 /* ---- Controles ---- */
 const inputs={};
@@ -172,22 +182,93 @@ function sample(){
 function startSampling(){stopSampling();sampTimer=setInterval(sample,120)}
 function stopSampling(){clearInterval(sampTimer);sampTimer=null;lastRGB=null;tint2D(1)}
 
-/* ---- AR de piso: WebXR (hit-test + light-estimation) con three.js ---- */
-const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip");
+/* ---- AR de piso: WebXR (hit-test + light-estimation + escala métrica real) con three.js ---- */
+const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip"), arMeta=$("arMeta"), arRealBtn=$("arReal");
 let R,sc3,cam3,reticle,grp,spr,shd,tex=null,lc,ses=null,hit=null,probe=null,placed=false,fr=[],fi=0,ft=0;
+let arScaleMul=1; // 1.0 = escala 1:1 real según altura de pokemondb.net
+// Estimación métrica del terreno detectado en AR (1 unidad WebXR = 1 metro real calibrado por ARCore)
+const terrainEst={
+ ready:false, samples:0, meterWorldUnit:1, dist:0, camHeight:0, floorY:0, pxPerMeter:0, lastHudAt:0
+};
 const cTex=(w,h,fn)=>{const c=document.createElement("canvas");c.width=w;c.height=h;fn(c.getContext("2d"));return new THREE.CanvasTexture(c)};
 const flat=g=>g.rotateX(-Math.PI/2);
+
+function resetTerrainEst(){
+ terrainEst.ready=false; terrainEst.samples=0; terrainEst.meterWorldUnit=1;
+ terrainEst.dist=0; terrainEst.camHeight=0; terrainEst.floorY=0; terrainEst.pxPerMeter=0;
+}
+
+function updateArHud(force){
+ if(!ses)return;
+ const now=performance.now();
+ if(!force&&now-terrainEst.lastHudAt<120)return;
+ terrainEst.lastHudAt=now;
+ const h=current.heightMeters||PokemonDB.DEFAULT_HEIGHT_M;
+ const shownH=h*terrainEst.meterWorldUnit*arScaleMul;
+ if(placed){
+  arMeta.classList.add("placed");
+  arMeta.style.display="block";
+  const scaleTxt=Math.abs(arScaleMul-1)<.01?"1:1 real":`${arScaleMul.toFixed(2)}× (${shownH.toFixed(2)} m)`;
+  arMeta.innerHTML=`<b>${current.name}</b> · Altura Pokédex: <b>${h.toFixed(2)} m</b> · Escala: <b>${scaleTxt}</b>`;
+ }else if(terrainEst.ready){
+  arMeta.classList.remove("placed");
+  arMeta.style.display="block";
+  const pxTxt=terrainEst.pxPerMeter>0?`1 m ≈ <b>${Math.round(terrainEst.pxPerMeter)} px</b>`:"1 m calibrado";
+  const distTxt=`Dist: ${terrainEst.dist.toFixed(2)} m`;
+  const camTxt=terrainEst.camHeight>0.05?` · Alt. cámara: ${terrainEst.camHeight.toFixed(2)} m`:"";
+  arMeta.innerHTML=`${pxTxt} · ${distTxt}${camTxt} · <b>${current.name}: ${h.toFixed(2)} m</b>`;
+ }else{
+  arMeta.style.display="none";
+ }
+ arRealBtn.classList.toggle("on",Math.abs(arScaleMul-1)<.01);
+}
+
+function updateTerrainEstimation(p,vp){
+ if(!p||!vp)return;
+ const rp=p.transform.position, qp=vp.transform.position;
+ const dx=rp.x-qp.x, dy=rp.y-qp.y, dz=rp.z-qp.z;
+ const dist=Math.hypot(dx,dy,dz);
+ const camH=qp.y-rp.y;
+ const a=terrainEst.samples?0.18:1;
+ terrainEst.dist=terrainEst.samples?terrainEst.dist+(dist-terrainEst.dist)*a:dist;
+ terrainEst.floorY=terrainEst.samples?terrainEst.floorY+(rp.y-terrainEst.floorY)*a:rp.y;
+ terrainEst.camHeight=terrainEst.samples?terrainEst.camHeight+(camH-terrainEst.camHeight)*a:camH;
+ terrainEst.samples++;
+ // WebXR/ARCore calibra 1.0 unidad de escena = 1.0 metro real mediante SLAM visual-inercial.
+ // Calculamos además cuántos píxeles de pantalla ocupa 1 metro sobre el terreno detectado.
+ const xrCam=R.xr.getCamera(cam3);
+ const projY=(xrCam&&xrCam.projectionMatrix&&xrCam.projectionMatrix.elements[5])||(cam3.projectionMatrix&&cam3.projectionMatrix.elements[5])||1.5;
+ const vh=window.innerHeight||640;
+ terrainEst.pxPerMeter=(vh*projY)/(2*Math.max(0.2,terrainEst.dist));
+ terrainEst.meterWorldUnit=1;
+ terrainEst.ready=true;
+ updateArHud(false);
+}
+
 function initGL(){
  if(R)return;
  R=new THREE.WebGLRenderer({alpha:true,antialias:true}); R.xr.enabled=true;
  R.domElement.id="glc"; document.body.appendChild(R.domElement);
  sc3=new THREE.Scene(); cam3=new THREE.PerspectiveCamera(); lc=new THREE.Color(1,1,1);
- const grid=cTex(256,256,x=>{x.strokeStyle="#fff";x.lineWidth=2;
-  for(let i=0;i<=8;i++){const p=i*32;x.beginPath();x.moveTo(p,0);x.lineTo(p,256);x.moveTo(0,p);x.lineTo(256,p);x.stroke()}
-  x.globalCompositeOperation="destination-in";const g=x.createRadialGradient(128,128,10,128,128,128);
-  g.addColorStop(0,"#fff");g.addColorStop(1,"rgba(255,255,255,0)");x.fillStyle=g;x.fillRect(0,0,256,256)});
- const disc=new THREE.Mesh(flat(new THREE.PlaneGeometry(1.4,1.4)),new THREE.MeshBasicMaterial({map:grid,transparent:true,depthWrite:false,opacity:.8}));
- const ring=new THREE.Mesh(flat(new THREE.RingGeometry(.14,.17,40)),new THREE.MeshBasicMaterial({color:0xffc93c,transparent:true,depthWrite:false}));
+ // Grilla métrica real de 1.0 m × 1.0 m (10 celdas de 10 cm) con regla visible de "1 m"
+ const grid=cTex(512,512,x=>{
+  x.clearRect(0,0,512,512);
+  for(let i=0;i<=10;i++){
+   const p=i*51.2;
+   x.strokeStyle=(i===0||i===5||i===10)?"rgba(255,255,255,.85)":"rgba(255,255,255,.35)";
+   x.lineWidth=(i===0||i===5||i===10)?3:1.5;
+   x.beginPath();x.moveTo(p,0);x.lineTo(p,512);x.moveTo(0,p);x.lineTo(512,p);x.stroke();
+  }
+  // Barra de referencia de 1 metro en el borde frontal de la grilla
+  x.strokeStyle="#ffc93c"; x.lineWidth=6;
+  x.beginPath(); x.moveTo(6,496); x.lineTo(506,496); x.stroke();
+  x.beginPath(); x.moveTo(6,482); x.lineTo(6,510); x.moveTo(506,482); x.lineTo(506,510); x.stroke();
+  x.fillStyle="rgba(13,15,20,.85)"; x.fillRect(210,468,92,34);
+  x.fillStyle="#ffc93c"; x.font="bold 24px system-ui,sans-serif"; x.textAlign="center"; x.textBaseline="middle";
+  x.fillText("1 m",256,485);
+ });
+ const disc=new THREE.Mesh(flat(new THREE.PlaneGeometry(1,1)),new THREE.MeshBasicMaterial({map:grid,transparent:true,depthWrite:false,opacity:.85}));
+ const ring=new THREE.Mesh(flat(new THREE.RingGeometry(.11,.135,40)),new THREE.MeshBasicMaterial({color:0xffc93c,transparent:true,depthWrite:false}));
  disc.position.y=.001; disc.renderOrder=1; ring.renderOrder=1;
  reticle=new THREE.Group(); reticle.matrixAutoUpdate=false; reticle.visible=false; reticle.add(disc,ring); sc3.add(reticle);
  grp=new THREE.Group(); grp.visible=false; sc3.add(grp);
@@ -197,6 +278,34 @@ function initGL(){
  spr=new THREE.Mesh(new THREE.PlaneGeometry(1,1).translate(0,.5,0),new THREE.MeshBasicMaterial({transparent:true,alphaTest:.5,side:THREE.DoubleSide,toneMapped:false}));
  spr.renderOrder=3; grp.add(shd,spr);
 }
+
+// Mide los límites visibles (píxeles opacos) del sprite para que la altura real en metros
+// no se achique por márgenes transparentes del GIF y los pies apoyen bien en el suelo.
+function measureSpriteBounds(ctx,frameW,frameH,frameCount){
+ const data=ctx.getImageData(0,0,frameW*frameCount,frameH).data;
+ const totalW=frameW*frameCount;
+ let minY=frameH, maxY=-1, minX=frameW, maxX=-1;
+ for(let y=0;y<frameH;y++){
+  for(let f=0;f<frameCount;f++){
+   const fx0=f*frameW;
+   for(let x=0;x<frameW;x++){
+    if(data[((y*totalW)+(fx0+x))*4+3]>20){
+     if(y<minY)minY=y;
+     if(y>maxY)maxY=y;
+     if(x<minX)minX=x;
+     if(x>maxX)maxX=x;
+    }
+   }
+  }
+ }
+ if(maxY<minY)return {contentW:frameW,contentH:frameH,bottomPad:0};
+ return {
+  contentW:Math.max(1,maxX-minX+1),
+  contentH:Math.max(1,maxY-minY+1),
+  bottomPad:Math.max(0,frameH-1-maxY)
+ };
+}
+
 // Convierte el GIF en una tira de cuadros (una textura) para animarlo en 3D
 async function loadSheet(s){
  if(s.cors===false)throw new Error("cors");
@@ -208,10 +317,11 @@ async function loadSheet(s){
   for(let i=0;i<n;i++){const {image}=await d.decode({frameIndex:i});L.push({b:await createImageBitmap(image),ms:Math.max(30,(image.duration||100000)/1000)});image.close()}
  }catch(e){L=[{b:await createImageBitmap(img),ms:100}]}
  const w=L[0].b.width,h=L[0].b.height,c=document.createElement("canvas");c.width=w*L.length;c.height=h;
- const x=c.getContext("2d");x.imageSmoothingEnabled=false;L.forEach((f,i)=>x.drawImage(f.b,i*w,0));
+ const x=c.getContext("2d",{willReadFrequently:true});x.imageSmoothingEnabled=false;L.forEach((f,i)=>x.drawImage(f.b,i*w,0));
+ const bounds=measureSpriteBounds(x,w,h,L.length);
  if(tex)tex.dispose();
  tex=new THREE.CanvasTexture(c);tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;tex.repeat.set(1/L.length,1);
- fr=L.map(f=>f.ms);fi=0;ft=0;spr.userData.px=[w,h];spr.material.map=tex;spr.material.needsUpdate=true;
+ fr=L.map(f=>f.ms);fi=0;ft=0;spr.userData.px=[w,h];spr.userData.bounds=bounds;spr.material.map=tex;spr.material.needsUpdate=true;
 }
 function arLight(e){
  const c=e.sphericalHarmonicsCoefficients,p=e.primaryLightIntensity,k=.886;
@@ -221,26 +331,45 @@ function arLight(e){
 function onFrame(t,frame){
  if(frame){
   const rs=R.xr.getReferenceSpace();
+  const vp=frame.getViewerPose(rs);
   if(hit&&!placed){
    const hr=frame.getHitTestResults(hit), p=hr.length&&hr[0].getPose(rs);
-   if(p&&p.transform.matrix[5]>.8){reticle.matrix.fromArray(p.transform.matrix);reticle.visible=true;arTip.textContent="Tocá la pantalla para colocar a "+current.name}
-   else{reticle.visible=false;arTip.textContent="Apuntá al piso y mové el celular despacio para detectar una superficie horizontal."}
+   if(p&&p.transform.matrix[5]>.8){
+    reticle.matrix.fromArray(p.transform.matrix);reticle.visible=true;
+    updateTerrainEstimation(p,vp);
+    const hTxt=(current.heightMeters||PokemonDB.DEFAULT_HEIGHT_M).toFixed(2);
+    arTip.textContent=`Tocá para colocar a ${current.name} (${hTxt} m reales)`;
+   }else{
+    reticle.visible=false;arMeta.style.display="none";
+    arTip.textContent="Apuntá al piso y mové el celular despacio para detectar una superficie horizontal.";
+   }
   }
   if(probe){const e=frame.getLightEstimate(probe);if(e)arLight(e)}
-  if(placed){const vp=frame.getViewerPose(rs);if(vp){const q=vp.transform.position;spr.rotation.y=Math.atan2(q.x-grp.position.x,q.z-grp.position.z)}}
+  if(placed&&vp){const q=vp.transform.position;spr.rotation.y=Math.atan2(q.x-grp.position.x,q.z-grp.position.z)}
  }
  if(placed&&tex){
   if(fr.length>1){ft=Math.min(ft+t-(onFrame.p||t),1000);while(ft>=fr[fi]){ft-=fr[fi];fi=(fi+1)%fr.length}tex.offset.x=fi/fr.length}
-  const [pw,ph]=spr.userData.px,k=.008*S["sprite.scale"]/3,w=pw*k,h=ph*k;   // ~0,7 m de alto a escala 3
-  spr.scale.set(w,h,1);spr.position.set(S["sprite.x"]*.004,S["sprite.lift"]*.004,0);
-  const sw=w*.7*S["shadow.sx"];shd.scale.set(sw,1,sw*.5*S["shadow.sy"]);
+  // Cálculo de tamaño real: altura oficial de pokemondb.net × escala métrica del terreno × multiplicador
+  const [pw,ph]=spr.userData.px;
+  const b=spr.userData.bounds||{contentW:pw,contentH:ph,bottomPad:0};
+  const targetHeightM=(current.heightMeters||PokemonDB.DEFAULT_HEIGHT_M)*terrainEst.meterWorldUnit*arScaleMul;
+  const metersPerPx=targetHeightM/b.contentH;
+  const w=pw*metersPerPx, h=ph*metersPerPx;
+  const footOffset=-b.bottomPad*metersPerPx;
+  spr.scale.set(w,h,1);
+  spr.position.set(S["sprite.x"]*.004,footOffset+S["sprite.lift"]*.004,0);
+  const visW=b.contentW*metersPerPx;
+  const sw=visW*.85*S["shadow.sx"];
+  shd.scale.set(sw,1,sw*.55*S["shadow.sy"]);
   shd.position.set(S["shadow.x"]*.004,.003,S["shadow.y"]*.004);shd.material.opacity=S["shadow.op"];
   spr.material.color.copy(lc);
  }
  onFrame.p=t;R.render(sc3,cam3);
 }
 function setPlaced(v){
- placed=v;grp.visible=v;reticle.children[0].material.opacity=v?.3:.8;reticle.children[1].visible=!v;arTip.style.display=v?"none":"block";
+ placed=v;grp.visible=v;reticle.children[0].material.opacity=v?.28:.85;reticle.children[1].visible=!v;arTip.style.display=v?"none":"block";
+ if(!v)resetTerrainEst();
+ updateArHud(true);
 }
 async function startAR(){
  if(!window.THREE){say("No cargó three.js (revisá la conexión).");return}
@@ -248,9 +377,10 @@ async function startAR(){
  try{
   ses=await navigator.xr.requestSession("immersive-ar",{requiredFeatures:["hit-test"],optionalFeatures:["dom-overlay","light-estimation"],domOverlay:{root:arUI}});
  }catch(e){say("No se pudo iniciar el AR: "+(e.message||e.name));return}
- ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false);$("dock").insertBefore($("pkRow"),$("dock").firstChild)});
+ ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;arUI.style.display="none";arMeta.style.display="none";R.setAnimationLoop(null);setPlaced(false);$("dock").insertBefore($("pkRow"),$("dock").firstChild)});
  ses.addEventListener("select",()=>{if(!placed&&tex&&reticle.visible){grp.position.setFromMatrixPosition(reticle.matrix);setPlaced(true)}});
  R.xr.setReferenceSpaceType("local");await R.xr.setSession(ses);
+ arScaleMul=1;resetTerrainEst();
  arUI.style.display="block";$("arBottom").insertBefore($("pkRow"),$("arBar"));setPlaced(false);reticle.visible=false;R.setAnimationLoop(onFrame);
  try{hit=await ses.requestHitTestSource({space:await ses.requestReferenceSpace("viewer")})}catch(e){}
  try{probe=await ses.requestLightProbe()}catch(e){probe=null}
@@ -262,8 +392,9 @@ arBtn.onclick=()=>arBtn.dataset.no?say("El AR de piso necesita Chrome en un Andr
 if(navigator.xr&&navigator.xr.isSessionSupported)navigator.xr.isSessionSupported("immersive-ar").then(ok=>{if(!ok)noAR()}).catch(noAR);else noAR();
 $("arRe").onclick=()=>setPlaced(false);
 $("arExit").onclick=()=>ses&&ses.end();
-$("arBig").onclick=()=>setVal("sprite.scale",Math.min(8,+(S["sprite.scale"]*1.2).toFixed(2)));
-$("arSmall").onclick=()=>setVal("sprite.scale",Math.max(1,+(S["sprite.scale"]/1.2).toFixed(2)));
+$("arBig").onclick=()=>{arScaleMul=Math.min(5,+(arScaleMul*1.25).toFixed(2));updateArHud(true)};
+$("arSmall").onclick=()=>{arScaleMul=Math.max(0.1,+(arScaleMul/1.25).toFixed(2));updateArHud(true)};
+arRealBtn.onclick=()=>{arScaleMul=1;updateArHud(true)};
 $("arNext").onclick=()=>step(1);$("arPrev").onclick=()=>step(-1);
 arUI.querySelectorAll("button").forEach(b=>b.addEventListener("beforexrselect",e=>e.preventDefault()));
 
@@ -291,15 +422,34 @@ async function findSprite(raw,shiny){
  }
  return null;
 }
+function updateHeightInfo(){
+ const h=current.heightMeters;
+ $("pkHeightVal").textContent=Number.isFinite(h)?`${h.toFixed(2)} m`:"—";
+ const link=$("pkDbLink");
+ link.href=current.dbUrl||PokemonDB.POKEDEX_BASE;
+ link.textContent=current.dbUrl?current.dbUrl.replace("https://","")+" ↗":"pokemondb.net ↗";
+ updateArHud(true);
+}
 async function load(raw,shiny){
  raw=raw.trim();if(!raw)return;
  const n=++reqN;if(!ses)say("Cargando "+raw+"…");
+ $("pkHeightVal").textContent="buscando…";
  let f=await findSprite(raw,shiny),note="";
  if(!f&&shiny){f=await findSprite(raw,false);note="No hay versión shiny de «"+raw+"»; muestro la normal."}
  if(n!==reqN)return;
  if(!f){tell("No encontré «"+raw+"». Escribilo en inglés, sin espacios ni símbolos (ej: mrmime, hooh, charizard-megax).");return}
- current={id:f.id,name:f.id.replace(/(^|-)([a-z])/g,(m,a,b)=>a+b.toUpperCase()),src:f.src,cors:f.cors};
- img.src=f.src;render();
+ const db=await PokemonDB.getPokemon(f.id);
+ if(n!==reqN)return;
+ current={
+  id:f.id,
+  name:db.name||f.id.replace(/(^|-)([a-z])/g,(m,a,b)=>a+b.toUpperCase()),
+  src:f.src,
+  cors:f.cors,
+  heightMeters:db.heightMeters||PokemonDB.DEFAULT_HEIGHT_M,
+  dbUrl:db.sourceUrl||PokemonDB.POKEDEX_BASE,
+  dbSource:db.source||""
+ };
+ img.src=f.src;render();updateHeightInfo();
  tell(note||(f.cors?"":"Se ve en modo cámara, pero para AR el sprite tiene que estar en la carpeta Sprites/ del repo."));
  return true;
 }
