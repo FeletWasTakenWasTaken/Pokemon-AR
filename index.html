@@ -112,8 +112,14 @@ CONTROLS.forEach(([g,k,label,min,max,step,val])=>{
 function setVal(id,v){S[id]=v;inputs[id].inp.value=v;inputs[id].out.textContent=v}
 
 function isCurrentFloating(){
- if(current.floatHint==="yes")return true;
- return Boolean(spr&&spr.userData&&spr.userData.bounds&&spr.userData.bounds.gifFloats);
+ const b=spr&&spr.userData&&spr.userData.bounds;
+ if(b&&b.measured){
+  // Si el sprite GIF tiene los pies apoyados en el piso la mayor parte de la animación (ej: Gengar, Pidgeot, Articuno), NO flota
+  if(b.gifGrounded)return false;
+  if(current.floatHint==="yes")return true;
+  return Boolean(b.gifFloats);
+ }
+ return current.floatHint==="yes";
 }
 
 /* ---- Sprite + sombra ---- */
@@ -316,8 +322,8 @@ function measureSpriteBounds(ctx,frameW,frameH,frameCount){
    }
   }
  }
- if(maxY<minY)return {contentW:frameW,contentH:frameH,bottomPad:0,gifFloats:false};
- let minFMax=frameH, maxFMax=-1, validF=0, airF=0;
+ if(maxY<minY)return {contentW:frameW,contentH:frameH,bottomPad:0,measured:false,gifGrounded:false,gifFloats:false};
+ let minFMax=frameH, maxFMax=-1, validF=0, nearBotF=0;
  for(let f=0;f<frameCount;f++){
   if(frameMaxY[f]<0)continue;
   validF++;
@@ -325,16 +331,20 @@ function measureSpriteBounds(ctx,frameW,frameH,frameCount){
   if(frameMaxY[f]>maxFMax)maxFMax=frameMaxY[f];
  }
  const bobRange=maxFMax-minFMax;
+ // Cuadros apoyados cerca del borde inferior (<= 1 px de maxFMax): distingue caminar/saltar (Gengar, Pidgey) de flotar
  for(let f=0;f<frameCount;f++){
-  if(frameMaxY[f]>=0&&frameMaxY[f]<maxFMax-0.5)airF++;
+  if(frameMaxY[f]>=0&&frameMaxY[f]>=maxFMax-1)nearBotF++;
  }
- const airRatio=validF?airF/validF:0;
- // Si el borde inferior oscila continuamente >= 3 px y pasa >= 45% de la animación en el aire, el sprite flota
- const gifFloats=validF>=4&&bobRange>=3&&airRatio>=.45;
+ const nearBotRatio=validF?nearBotF/validF:1;
+ const measured=validF>=4;
+ const gifGrounded=measured&&(bobRange<3||nearBotRatio>.55);
+ const gifFloats=measured&&bobRange>=8&&nearBotRatio<=.3;
  return {
   contentW:Math.max(1,maxX-minX+1),
   contentH:Math.max(1,maxY-minY+1),
   bottomPad:Math.max(0,frameH-1-maxY),
+  measured,
+  gifGrounded,
   gifFloats
  };
 }
