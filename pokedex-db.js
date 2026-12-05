@@ -17,9 +17,10 @@
 
   const POKEDEX_BASE = "https://pokemondb.net/pokedex/";
   const LOCAL_DB_URL = "data/pokedex.json";
-  const CACHE_PREFIX = "pkdb:v3:";
+  const CACHE_PREFIX = "pkdb:v4:";
   const DEFAULT_HEIGHT_M = 0.7;
   const DEFAULT_WEIGHT_KG = 15;
+  const DEFAULT_STATS = [50, 50, 50, 50, 50, 50];
 
   // Flying-type Pokémon that walk/stand on the ground in Gen 5 sprites
   const GROUNDED_EXCEPTIONS = new Set([
@@ -414,12 +415,14 @@
       const types = (matchedForm && matchedForm.types) || rec.types || [];
       const levitate = Boolean(matchedForm ? matchedForm.levitate : rec.levitate);
       const weightKg = (matchedForm && matchedForm.weight) ?? rec.weight ?? DEFAULT_WEIGHT_KG;
+      const baseStats = (matchedForm && matchedForm.stats) || rec.stats || DEFAULT_STATS;
       const entry = {
         slug,
         name: matchedForm ? matchedForm.name : rec.name,
         form,
         heightMeters: matchedForm ? matchedForm.height : rec.height,
         weightKg,
+        baseStats,
         types,
         levitate,
         floatHint: computeFloatHint(slug, form, types, levitate),
@@ -438,6 +441,7 @@
       form,
       heightMeters: DEFAULT_HEIGHT_M,
       weightKg: DEFAULT_WEIGHT_KG,
+      baseStats: DEFAULT_STATS,
       types: [],
       levitate: false,
       floatHint: computeFloatHint(slug, form, [], false),

@@ -1,0 +1,154 @@
+/**
+ * Trainer Save State & Pokémon Instance Factory.
+ * Persists region, starter/party (up to 6), PC box, bag, and Pokédex in localStorage.
+ */
+(function (global) {
+  "use strict";
+
+  const SAVE_KEY = "pkar:save:v1";
+  const SHINY_ODDS = 1 / 256; // Slightly boosted for fun mobile AR testing
+
+  function randInt(min, max) {
+    return min + Math.floor(Math.random() * (max - min + 1));
+  }
+
+  function calcStats(baseStats, level, ivs) {
+    const b = Array.isArray(baseStats) && baseStats.length === 6 ? baseStats : [50, 50, 50, 50, 50, 50];
+    const iv = Array.isArray(ivs) && ivs.length === 6 ? ivs : [15, 15, 15, 15, 15, 15];
+    const hp = Math.floor(((2 * b[0] + iv[0]) * level) / 100) + level + 10;
+    const other = (i) => Math.floor(((2 * b[i] + iv[i]) * level) / 100) + 5;
+    return {
+      hp,
+      atk: other(1),
+      def: other(2),
+      spa: other(3),
+      spd: other(4),
+      spe: other(5),
+    };
+  }
+
+  function expForLevel(lv) {
+    return lv * lv * lv;
+  }
+
+  function makePokemonInstance(dbEntry, opts = {}) {
+    const level = opts.level || 5;
+    const ivs = opts.ivs || Array.from({ length: 6 }, () => randInt(0, 31));
+    const stats = calcStats(dbEntry.baseStats, level, ivs);
+    const shiny = typeof opts.shiny === "boolean" ? opts.shiny : Math.random() < SHINY_ODDS;
+    const gender = opts.gender || (Math.random() < 0.5 ? "M" : "F");
+    return {
+      uid: "pk_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7),
+      id: opts.spriteId || dbEntry.slug,
+      slug: dbEntry.slug,
+      name: dbEntry.name,
+      level,
+      exp: expForLevel(level),
+      nextExp: expForLevel(level + 1),
+      hp: stats.hp,
+      maxHp: stats.hp,
+      ivs,
+      baseStats: dbEntry.baseStats || [50, 50, 50, 50, 50, 50],
+      stats,
+      types: dbEntry.types || [],
+      moves: opts.moves ? [...opts.moves] : ["Tackle", "Growl"],
+      shiny,
+      gender,
+      status: null,
+      heightMeters: dbEntry.heightMeters || 0.7,
+      weightKg: dbEntry.weightKg || 15,
+      caughtAt: new Date().toISOString(),
+    };
+  }
+
+  let currentSave = null;
+
+  function loadSave() {
+    if (currentSave) return currentSave;
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.regionId && Array.isArray(parsed.party) && parsed.party.length) {
+          currentSave = parsed;
+          return currentSave;
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function writeSave(save) {
+    currentSave = save;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+    } catch (_) {}
+    return currentSave;
+  }
+
+  function clearSave() {
+    currentSave = null;
+    try {
+      localStorage.removeItem(SAVE_KEY);
+    } catch (_) {}
+  }
+
+  async function startNewGame(regionId, starterId, trainerName) {
+    const region = global.GameRegions.getRegion(regionId);
+    if (!region) throw new Error("Región desconocida: " + regionId);
+    const starterMeta = region.starters.find((s) => s.id === starterId) || region.starters[0];
+    const db = await global.PokemonDB.getPokemon(starterMeta.id);
+    const starter = makePokemonInstance(db, {
+      spriteId: starterMeta.id,
+      level: 5,
+      moves: starterMeta.moves,
+      shiny: Math.random() < SHINY_ODDS,
+    });
+    const save = {
+      version: 1,
+      trainerName: (trainerName || "Entrenador").trim() || "Entrenador",
+      regionId: region.id,
+      startedAt: new Date().toISOString(),
+      party: [starter],
+      box: [],
+      bag: {
+        pokeball: 10,
+        greatball: 2,
+        potion: 5,
+      },
+      pokedex: {
+        seen: [starter.slug],
+        caught: [starter.slug],
+      },
+    };
+    return writeSave(save);
+  }
+
+  async function rollWildPokemon() {
+    const save = loadSave();
+    if (!save) return null;
+    const enc = global.GameRegions.pickWeightedEncounter(save.regionId);
+    if (!enc) return null;
+    const db = await global.PokemonDB.getPokemon(enc.id);
+    const wild = makePokemonInstance(db, {
+      spriteId: enc.id,
+      level: enc.level,
+    });
+    if (!save.pokedex.seen.includes(wild.slug)) {
+      save.pokedex.seen.push(wild.slug);
+      writeSave(save);
+    }
+    return { ...wild, routeName: enc.routeName };
+  }
+
+  global.GameState = {
+    SAVE_KEY,
+    loadSave,
+    writeSave,
+    clearSave,
+    startNewGame,
+    rollWildPokemon,
+    makePokemonInstance,
+    calcStats,
+  };
+})(window);

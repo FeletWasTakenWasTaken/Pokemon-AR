@@ -58,6 +58,41 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 #pkRow{align-items:center;flex-wrap:nowrap}
 #pkRow label{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:14px;margin:0;white-space:nowrap}
 #pkRow label input{margin:0}
+/* ---- Barra de Entrenador + Modal de Generación e Inicial ---- */
+#trainerBar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--line)}
+#trainerBar[hidden]{display:none}
+.tb-pill{font-size:12px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid var(--line);white-space:nowrap}
+.tb-lead{font-size:12px;color:var(--ink);font-weight:600;margin-right:auto}
+#trainerBar button{padding:6px 12px;min-height:34px;font-size:12px}
+#setupModal{position:fixed;inset:0;z-index:50;background:rgba(9,11,16,.94);backdrop-filter:blur(8px);display:none;overflow-y:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 14px calc(24px + env(safe-area-inset-bottom,0px))}
+#setupModal.open{display:flex;justify-content:center;align-items:flex-start}
+.setup-box{width:100%;max-width:680px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px 16px}
+.setup-box h1{margin:0 0 6px;font-size:20px}
+.setup-sub{margin:0 0 14px;color:var(--mut);font-size:13px}
+.gen-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (max-width:460px){.gen-grid{grid-template-columns:1fr}}
+.gen-card{text-align:left;border-radius:14px;padding:12px;background:rgba(255,255,255,.04);border:1px solid var(--line);display:flex;flex-direction:column;gap:6px;transition:border-color .15s,transform .12s}
+.gen-card:hover,.gen-card:focus-visible{border-color:var(--reg-acc,var(--acc));transform:translateY(-1px)}
+.gen-head{display:flex;align-items:center;gap:8px;font-size:15px}
+.gen-pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--reg-acc,var(--acc));color:#0d0f14}
+.gen-games{font-size:12px;color:var(--mut)}
+.gen-minis{display:flex;align-items:flex-end;justify-content:space-around;min-height:54px;padding:4px 0}
+.gen-mini{max-height:50px;image-rendering:pixelated}
+.gen-route{font-size:11px;color:var(--mut);border-top:1px solid var(--line);padding-top:6px}
+.starter-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.starter-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+@media (max-width:460px){.starter-grid{grid-template-columns:1fr}}
+.starter-card{border-radius:14px;padding:12px 10px;background:rgba(255,255,255,.04);border:2px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:6px;transition:border-color .15s,background .15s}
+.starter-card.picked{border-color:var(--acc);background:rgba(255,201,60,.12)}
+.starter-img-wrap{height:76px;display:flex;align-items:flex-end;justify-content:center}
+.starter-img-wrap img{max-height:72px;image-rendering:pixelated;transform:scale(1.15);transform-origin:bottom center}
+.starter-name{font-weight:700;font-size:15px}
+.type-pill{font-size:11px;font-weight:700;color:#fff;padding:2px 8px;border-radius:999px}
+.starter-meta{font-size:11px;color:var(--mut)}
+.setup-foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+#trainerNameInput{flex:1 1 160px;min-width:0;font:inherit;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:999px;padding:8px 14px;min-height:40px}
+#startAdvBtn{flex:1 1 200px;font-weight:700}
+#startAdvBtn:disabled{opacity:.45;cursor:not-allowed}
 </style></head>
 <body><svg width="1" height="1" style="position:fixed;left:-99px;top:-99px;pointer-events:none" aria-hidden="true"><filter id="tint" color-interpolation-filters="sRGB"><feColorMatrix id="tintM" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></svg><div id="app">
 <div id="stage">
@@ -67,6 +102,14 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
  <div id="msg" role="status"></div>
 </div>
 <div id="dock">
+ <div id="trainerBar" hidden>
+  <span class="tb-pill" id="tbRegion">Sinnoh</span>
+  <span class="tb-lead" id="tbLead">—</span>
+  <span class="tb-pill" id="tbBalls">● 10</span>
+  <button id="wildBtn" class="on">🔍 Buscar salvaje</button>
+  <button id="myStarterBtn">Mi inicial</button>
+  <button id="newGameBtn">Nueva partida</button>
+ </div>
  <div class="row" id="pkRow"><label for="pkName">Pokémon:</label><input id="pkName" list="pklist" type="text" placeholder="ej: garchomp" autocomplete="off" autocapitalize="none" spellcheck="false"><label><input type="checkbox" id="pkShiny">Shiny</label><datalist id="pklist"></datalist></div>
  <div id="pkInfo">Altura Pokédex: <b id="pkHeightVal">…</b> <a id="pkDbLink" href="https://pokemondb.net/pokedex" target="_blank" rel="noopener">pokemondb.net ↗</a></div>
  <div class="row">
@@ -82,10 +125,35 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <div id="arUI">
  <div id="arTip">Apuntá al piso y mové el celular despacio.</div>
  <div id="arMeta"></div>
- <div id="arBottom"><div id="arBar"><button id="arSmall">Más chico</button><button id="arReal" class="on">1:1 Real</button><button id="arBig">Más grande</button><button id="arPrev">◀ Anterior</button><button id="arNext">Siguiente ▶</button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div></div>
+ <div id="arBottom"><div id="arBar"><button id="arWild" class="on">🔍 Salvaje</button><button id="arSmall">Más chico</button><button id="arReal" class="on">1:1 Real</button><button id="arBig">Más grande</button><button id="arPrev">◀ Anterior</button><button id="arNext">Siguiente ▶</button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div></div>
+</div>
+<div id="setupModal" role="dialog" aria-modal="true" aria-label="Configurar nueva partida">
+ <div class="setup-box">
+  <div id="setupStepGen">
+   <h1>Pokémon AR · Elegí tu Generación</h1>
+   <p class="setup-sub">Según la región que elijas van a cambiar tus 3 iniciales y los Pokémon salvajes de las primeras rutas.</p>
+   <div class="gen-grid" id="genGrid"></div>
+  </div>
+  <div id="setupStepStarter" hidden>
+   <div class="starter-top">
+    <button type="button" id="backToGenBtn">← Cambiar generación</button>
+    <b id="starterRegionTitle"></b>
+   </div>
+   <h1>Elegí tu Pokémon Inicial</h1>
+   <p class="setup-sub" id="starterRoutePreview"></p>
+   <div class="starter-grid" id="starterGrid"></div>
+   <div class="setup-foot">
+    <input id="trainerNameInput" type="text" placeholder="Tu nombre de entrenador (opcional)" maxlength="20">
+    <button type="button" id="startAdvBtn" class="on" disabled>Elegí un Pokémon inicial</button>
+   </div>
+  </div>
+ </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="pokedex-db.js"></script>
+<script src="src/game/regions.js"></script>
+<script src="src/game/state.js"></script>
+<script src="src/ui/onboarding.js"></script>
 <script>
 // [grupo, clave, etiqueta, min, max, paso, valor inicial]
 const CONTROLS=[
@@ -792,7 +860,16 @@ async function step(d){   // AR: Pokémon anterior / siguiente de la lista
 async function init(){
  try{const j=await (await fetch(DIR+"index.json")).json();NAMES=j.normal||[];
   $("pklist").innerHTML=NAMES.map(n=>'<option value="'+n+'">').join("")}catch(e){}
- $("pkName").value="chandelure";load("chandelure",false);
+ GameOnboarding.initGameUI({
+  showPokemon: async (id, shiny, opts={}) => {
+   $("pkName").value=id;
+   $("pkShiny").checked=Boolean(shiny);
+   const ok=await load(id, Boolean(shiny));
+   if(ok&&ses)await safeSheet();
+   if(opts.banner)tell(opts.banner);
+   return ok;
+  }
+ });
 }
 function arMsg(t){arTip.textContent=t;arTip.style.display="block";clearTimeout(arMsg.t);if(placed)arMsg.t=setTimeout(()=>arTip.style.display="none",5000)}
 async function safeSheet(){
