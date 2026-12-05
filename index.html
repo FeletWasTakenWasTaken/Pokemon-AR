@@ -76,16 +76,17 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .gen-head{display:flex;align-items:center;gap:8px;font-size:15px}
 .gen-pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--reg-acc,var(--acc));color:#0d0f14}
 .gen-games{font-size:12px;color:var(--mut)}
-.gen-minis{display:flex;align-items:flex-end;justify-content:space-around;min-height:54px;padding:4px 0}
-.gen-mini{max-height:50px;image-rendering:pixelated}
+.gen-minis{display:flex;align-items:flex-end;justify-content:space-around;min-height:56px;padding:4px 0}
+.gen-mini-wrap{width:64px;height:52px;overflow:hidden;display:flex;align-items:flex-end;justify-content:center}
+.gen-mini{display:block;max-height:50px;image-rendering:pixelated;flex:0 0 auto}
 .gen-route{font-size:11px;color:var(--mut);border-top:1px solid var(--line);padding-top:6px}
 .starter-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .starter-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
 @media (max-width:460px){.starter-grid{grid-template-columns:1fr}}
 .starter-card{border-radius:14px;padding:12px 10px;background:rgba(255,255,255,.04);border:2px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:6px;transition:border-color .15s,background .15s}
 .starter-card.picked{border-color:var(--acc);background:rgba(255,201,60,.12)}
-.starter-img-wrap{height:76px;display:flex;align-items:flex-end;justify-content:center}
-.starter-img-wrap img{max-height:72px;image-rendering:pixelated;transform:scale(1.15);transform-origin:bottom center}
+.starter-img-wrap{width:100px;height:78px;overflow:hidden;display:flex;align-items:flex-end;justify-content:center}
+.starter-img-wrap img{display:block;max-height:72px;image-rendering:pixelated;flex:0 0 auto}
 .starter-name{font-weight:700;font-size:15px}
 .type-pill{font-size:11px;font-weight:700;color:#fff;padding:2px 8px;border-radius:999px}
 .starter-meta{font-size:11px;color:var(--mut)}
@@ -774,12 +775,13 @@ async function fetchGif(url){
  const bl=await r.blob();if(bl.size<100)throw 0;return URL.createObjectURL(bl);
 }
 async function findSprite(raw,shiny){
- const ids=idCandidates(raw),sd=SHOWDOWN+(shiny?"gen5ani-shiny/":"gen5ani/");
- for(const base of [DIR+(shiny?"Shiny/":""),sd])for(const id of ids){
-  try{return {id,src:await fetchGif(base+id+".gif"),cors:true}}catch(e){}
+ const ids=idCandidates(raw),sd=SHOWDOWN+(shiny?"gen5ani-shiny/":"gen5ani/"),sdPng=SHOWDOWN+(shiny?"gen5-shiny/":"gen5/");
+ const localDir=DIR+(shiny?"Shiny/":"");
+ for(const [base,ext] of [[localDir,".gif"],[localDir,".png"],[sd,".gif"],[sdPng,".png"]])for(const id of ids){
+  try{return {id,src:await fetchGif(base+id+ext),cors:true}}catch(e){}
  }
- for(const id of ids){   // sin permiso CORS: confirmamos con una <img> común (sirve en 2D, no en AR)
-  const url=sd+id+".gif";
+ for(const [base,ext] of [[sd,".gif"],[sdPng,".png"]])for(const id of ids){   // sin permiso CORS: confirmamos con una <img> común (sirve en 2D, no en AR)
+  const url=base+id+ext;
   if(await new Promise(ok=>{const im=new Image();im.onload=()=>ok(true);im.onerror=()=>ok(false);im.src=url}))return {id,src:url,cors:false};
  }
  return null;

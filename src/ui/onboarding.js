@@ -14,11 +14,57 @@
     return "Sprites/" + id + ".gif";
   }
 
-  function attachSpriteFallback(imgEl, id) {
+  // Normaliza la altura visual visible (descontando márgenes transparentes de sprites 96×96)
+  // manteniendo la animación GIF intacta
+  function normalizePreviewSize(imgEl, targetPx) {
+    try {
+      const w = imgEl.naturalWidth, h = imgEl.naturalHeight;
+      if (!w || !h) return;
+      const cv = document.createElement("canvas");
+      cv.width = w; cv.height = h;
+      const cx = cv.getContext("2d", { willReadFrequently: true });
+      cx.drawImage(imgEl, 0, 0);
+      const d = cx.getImageData(0, 0, w, h).data;
+      let minY = h, maxY = -1;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (d[(y * w + x) * 4 + 3] > 20) {
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxY < minY) return;
+      const opaqueH = Math.max(1, maxY - minY + 1);
+      const bottomPad = Math.max(0, h - 1 - maxY);
+      const scale = targetPx / opaqueH;
+      imgEl.style.height = Math.round(h * scale) + "px";
+      imgEl.style.width = "auto";
+      imgEl.style.maxHeight = "none";
+      imgEl.style.marginBottom = -Math.round(bottomPad * scale) + "px";
+    } catch (_) {
+      // Si el sprite vino de un origen sin CORS, dejamos un tamaño fijo razonable
+      imgEl.style.height = targetPx + "px";
+      imgEl.style.width = "auto";
+    }
+  }
+
+  function attachSpriteFallback(imgEl, id, targetPx) {
+    const chain = [
+      "Sprites/" + id + ".png",
+      "https://play.pokemonshowdown.com/sprites/gen5ani/" + id + ".gif",
+      "https://play.pokemonshowdown.com/sprites/gen5/" + id + ".png",
+    ];
+    let step = 0;
+    imgEl.onload = () => normalizePreviewSize(imgEl, targetPx);
     imgEl.onerror = () => {
-      imgEl.onerror = null;
-      imgEl.src = "https://play.pokemonshowdown.com/sprites/gen5ani/" + id + ".gif";
+      if (step < chain.length) {
+        imgEl.src = chain[step++];
+      } else {
+        imgEl.onerror = null;
+      }
     };
+    if (imgEl.complete && imgEl.naturalWidth) normalizePreviewSize(imgEl, targetPx);
   }
 
   function initGameUI(hooks) {
@@ -69,7 +115,7 @@
         const spritesHtml = reg.starters
           .map(
             (s) =>
-              `<img class="gen-mini" data-id="${s.id}" src="${spriteThumbUrl(s.id)}" alt="${s.name}">`
+              `<div class="gen-mini-wrap"><img class="gen-mini" data-id="${s.id}" src="${spriteThumbUrl(s.id)}" alt="${s.name}"></div>`
           )
           .join("");
 
@@ -80,7 +126,7 @@
           <div class="gen-route">${reg.routeName}</div>
         `;
         card.querySelectorAll("img.gen-mini").forEach((im) =>
-          attachSpriteFallback(im, im.dataset.id)
+          attachSpriteFallback(im, im.dataset.id, 44)
         );
         card.onclick = () => selectRegion(reg);
         genGrid.appendChild(card);
@@ -115,7 +161,7 @@
           <span class="type-pill" style="background:${tInfo.bg}">${tInfo.label}</span>
           <div class="starter-meta" data-meta="${st.id}">Cargando datos…</div>
         `;
-        attachSpriteFallback(card.querySelector("img"), st.id);
+        attachSpriteFallback(card.querySelector("img"), st.id, 66);
         card.onclick = () => {
           pickedStarter = st;
           starterGrid.querySelectorAll(".starter-card").forEach((c) => {
