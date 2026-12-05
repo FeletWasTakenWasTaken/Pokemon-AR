@@ -45,6 +45,10 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 #arUI button{pointer-events:auto}
 #arTip{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));padding:10px 14px;border-radius:12px;background:var(--panel);text-align:center}
 #arBar{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 8px}
+#pkName{flex:1 1 150px;min-width:0;font:inherit;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:999px;padding:8px 14px;min-height:40px}
+#addForm{align-items:center}
+#addForm label{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:13px;margin:0}
+#addForm label input{margin:0}
 </style></head>
 <body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="tint" color-interpolation-filters="sRGB"><feColorMatrix id="tintM" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></svg><div id="app">
 <div id="stage">
@@ -54,6 +58,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
  <div id="msg" role="status"></div>
 </div>
 <div id="dock">
+ <form id="addForm" class="row" autocomplete="off"><input id="pkName" type="text" placeholder="Pokémon de Showdown (ej: garchomp)" aria-label="Nombre del Pokémon" autocapitalize="none" spellcheck="false"><label><input type="checkbox" id="pkShiny">Shiny</label><button type="submit">Agregar</button><button type="button" id="pkClear">Limpiar lista</button></form>
  <div class="row" id="picker"></div>
  <div class="row">
   <button id="camBtn">Iniciar cámara</button>
@@ -119,8 +124,9 @@ function pick(s){
  render();
 }
 img.addEventListener("load",render);
-SPRITES.forEach(s=>{const b=document.createElement("button");b.textContent=s.name;b.dataset.id=s.id;
- b.onclick=()=>pick(s);$("picker").append(b)});
+function addBtn(s){const b=document.createElement("button");b.textContent=s.name;b.dataset.id=s.id;
+ b.onclick=()=>pick(s);$("picker").append(b)}
+SPRITES.forEach(addBtn);
 $("resetBtn").onclick=()=>{CONTROLS.forEach(([g,k,,,,,v])=>setVal(g+"."+k,v));setVal("sprite.lift",current.lift);render()};
 
 /* ---- Cámara ---- */
@@ -206,6 +212,7 @@ function initGL(){
 }
 // Convierte el GIF en una tira de cuadros (una textura) para animarlo en 3D
 async function loadSheet(s){
+ if(s.cors===false)throw new Error("cors");
  let L=[];
  try{
   if(!("ImageDecoder" in window))throw 0;
@@ -260,7 +267,8 @@ async function startAR(){
  arUI.style.display="block";setPlaced(false);reticle.visible=false;R.setAnimationLoop(onFrame);
  try{hit=await ses.requestHitTestSource({space:await ses.requestReferenceSpace("viewer")})}catch(e){}
  try{probe=await ses.requestLightProbe()}catch(e){probe=null}
- await loadSheet(current);
+
+ await safeSheet();
 }
 function noAR(){arBtn.classList.remove("on");arBtn.dataset.no=1;arBtn.textContent="AR de piso no disponible"}
 arBtn.onclick=()=>arBtn.dataset.no?say("El AR de piso necesita Chrome en un Android compatible con ARCore, por HTTPS. Iphone y iPad no lo soportan en el navegador. Acá sigue el modo cámara con adaptación de color."):startAR();
@@ -269,8 +277,58 @@ $("arRe").onclick=()=>setPlaced(false);
 $("arExit").onclick=()=>ses&&ses.end();
 $("arBig").onclick=()=>setVal("sprite.scale",Math.min(8,+(S["sprite.scale"]*1.2).toFixed(2)));
 $("arSmall").onclick=()=>setVal("sprite.scale",Math.max(1,+(S["sprite.scale"]/1.2).toFixed(2)));
-$("arNext").onclick=async()=>{pick(SPRITES[(SPRITES.indexOf(current)+1)%SPRITES.length]);await loadSheet(current)};
+$("arNext").onclick=async()=>{pick(SPRITES[(SPRITES.indexOf(current)+1)%SPRITES.length]);await safeSheet()};
 arUI.querySelectorAll("button").forEach(b=>b.addEventListener("beforexrselect",e=>e.preventDefault()));
 
+/* ---- Más Pokémon desde Pokémon Showdown (sprites gen5ani) ---- */
+const SHOWDOWN="https://play.pokemonshowdown.com/sprites/";
+const LOCAL="sprites/";  // opcional: si bajás GIFs a esta carpeta del repo (sprites/garchomp.gif, sprites/shiny/...) se usan primero
+const norm=s=>s.toLowerCase().replace(/[^a-z0-9-]/g,"");
+// Showdown: minúsculas; las formas llevan guion (charizard-megax, nidoranf, hooh, mrmime): probamos las variantes típicas
+function idCandidates(raw){
+ const a=norm(raw.trim().replace(/\s+/g,"-")), p=a.split("-"), c=p[0]+(p.length>1?"-"+p.slice(1).join(""):""), b=p.join("");
+ return [...new Set([a,c,b])].filter(Boolean);
+}
+async function fetchGif(url){
+ const r=await fetch(url,{mode:"cors"}); if(!r.ok)throw 0;
+ const bl=await r.blob(); if(bl.size<100)throw 0; return URL.createObjectURL(bl);
+}
+async function findSprite(raw,shiny){
+ const dir=shiny?"gen5ani-shiny/":"gen5ani/", ids=idCandidates(raw);
+ for(const id of ids)for(const base of [LOCAL+(shiny?"shiny/":""),SHOWDOWN+dir]){
+  try{return {id,src:await fetchGif(base+id+".gif"),cors:true}}catch(e){}
+ }
+ // Sin permiso CORS: confirmamos que existe con una <img> común (sirve en modo 2D, no en AR)
+ for(const id of ids){
+  const url=SHOWDOWN+dir+id+".gif";
+  if(await new Promise(ok=>{const im=new Image();im.onload=()=>ok(true);im.onerror=()=>ok(false);im.src=url}))return {id,src:url,cors:false};
+ }
+ return null;
+}
+function persist(e){try{const l=JSON.parse(localStorage.getItem("pkar")||"[]");l.push(e);localStorage.setItem("pkar",JSON.stringify(l))}catch(_){}}
+async function addPokemon(raw,shiny,silent){
+ const key=(shiny?"s-":"")+norm(raw), dup=SPRITES.find(s=>s.key===key);
+ if(dup){if(!silent)pick(dup);return}
+ if(!silent)say("Buscando "+raw+"…");
+ const f=await findSprite(raw,shiny);
+ if(!f){if(!silent)say("No encontré «"+raw+"» en Showdown. Usá el nombre en inglés, sin espacios ni símbolos (ej: mrmime, hooh, charizard-megax).");return}
+ const s={id:"p-"+key,key,name:f.id.replace(/(^|-)([a-z])/g,(m,a,b)=>a+b.toUpperCase())+(shiny?" ✦":""),src:f.src,lift:0,cors:f.cors};
+ SPRITES.push(s);addBtn(s);
+ if(silent)return;
+ pick(s);persist({raw:f.id,shiny});
+ say(f.cors?"":"Se ve en modo cámara, pero para usarlo en AR hay que bajarlo a la carpeta sprites/ del repo (Showdown no da permiso para usarlo en 3D).");
+}
+async function restoreSaved(){
+ try{for(const e of JSON.parse(localStorage.getItem("pkar")||"[]"))await addPokemon(e.raw,e.shiny,true)}catch(_){}
+}
+$("addForm").addEventListener("submit",e=>{e.preventDefault();const v=$("pkName").value.trim();if(v)addPokemon(v,$("pkShiny").checked)});
+$("pkClear").onclick=()=>{try{localStorage.removeItem("pkar")}catch(_){}location.reload()};
+function arMsg(t){arTip.textContent=t;arTip.style.display="block";clearTimeout(arMsg.t);if(placed)arMsg.t=setTimeout(()=>arTip.style.display="none",5000)}
+async function safeSheet(){
+ try{await loadSheet(current)}
+ catch(e){tex=null;arMsg("«"+current.name+"» no se puede usar en AR (el servidor no da permiso). Bajalo a la carpeta sprites/ del repo o elegí otro con «Otro Pokémon».")}
+}
+
 pick(SPRITES[0]);
+restoreSaved();
 </script></body></html>
