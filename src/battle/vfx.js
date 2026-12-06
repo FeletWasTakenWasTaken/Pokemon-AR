@@ -292,6 +292,7 @@
         map: ballTex, transparent: true, opacity: 1, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
       });
       const m = new THREE.Mesh(geo, mat);
+      m.rotation.order = "YXZ"; // Primero mira al jugador en Y, luego gira/agita plano en Z sin distorsión de perspectiva
       m.renderOrder = 6;
       m.position.copy(fromPos);
       fxGrp.add(m);

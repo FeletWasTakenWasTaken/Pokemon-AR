@@ -163,6 +163,8 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .g-m{color:#38bdf8}.g-f{color:#f472b6}
 .px-ico{width:18px;height:18px;image-rendering:pixelated;vertical-align:-4px;margin-right:4px;object-fit:contain}
 #battlePanel{background:rgba(13,15,20,.88);border:1px solid var(--line);border-radius:16px;padding:10px;pointer-events:auto;margin-bottom:8px}
+#battlePanel button{transition:transform .1s,opacity .16s,filter .16s}
+#battlePanel button:disabled{opacity:.42;filter:brightness(.62) grayscale(.25);cursor:not-allowed}
 #battlePanel[hidden],#battleMainMenu[hidden],#battleMovesMenu[hidden],#battleBagMenu[hidden],#battlePartyMenu[hidden],#battleLearnMenu[hidden]{display:none!important}
 .sub-menu-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .sub-back-btn{padding:0;width:38px;height:38px;min-height:38px;border:none;background:none;display:flex;align-items:center;justify-content:center}
@@ -310,7 +312,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/type-chart.js"></script>
 <script src="src/battle/ai.js"></script>
 <script src="src/battle/engine.js?v=2"></script>
-<script src="src/battle/vfx.js?v=4"></script>
+<script src="src/battle/vfx.js?v=5"></script>
 <script src="src/game/items.js?v=2"></script>
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=3"></script>
@@ -1259,29 +1261,32 @@ async function init(){
    battleVFX.resetSpriteFx("wild");
    battleVFX.resetSpriteFx("player");
    const anchor=(ses&&placed)?(allyGrp.visible?allyGrp.position.clone():grp.position.clone()):null;
+   // Si tu Pokémon ya está afuera en AR, cambiamos directo a su back sprite sin tirar Poké Ball
    if(ses&&placed){
     grp.visible=false;
-    allyGrp.visible=false;
-    positionBattleArena(anchor);
-   }else{
-    allyImg.style.opacity="0";
+    const preBack=sheetCache.get(`${playerMon.id}|${playerMon.shiny?1:0}|back`);
+    const preFront=sheetCache.get(`${playerMon.id}|${playerMon.shiny?1:0}|front`);
+    if(preBack){
+     allyCurrent={
+      id:playerMon.id, shiny:Boolean(playerMon.shiny), name:playerMon.name, src:"", mime:"image/gif", cors:true,
+      heightMeters:playerMon.heightMeters||PokemonDB.DEFAULT_HEIGHT_M,
+      weightKg:playerMon.weightKg??PokemonDB.DEFAULT_WEIGHT_KG,
+      floatHint:"auto"
+     };
+     allySheets.back=preBack; allySheets.front=preFront||null;
+     applyAllySheet(preBack,"back");
+     positionBattleArena(anchor);
+     allyGrp.visible=true;
+    }
    }
-   const loadProm=Promise.all([load(wildMon.id, Boolean(wildMon.shiny)), loadAlly(playerMon)]);
-   // Lanza Poké Ball → agita → libera tu Pokémon con caída Gen 5
-   await Promise.all([
-    loadProm,
-    battleVFX.playSendOut(()=>{
-     allyImg.style.opacity="1";
-     if(ses&&placed){allyGrp.visible=Boolean(allyTex);triggerAllyDrop()}
-    })
-   ]);
+   allyImg.style.opacity="1";
+   await Promise.all([load(wildMon.id, Boolean(wildMon.shiny)), loadAlly(playerMon)]);
    if(ses){
     await safeSheet();
     if(placed){
      positionBattleArena(anchor||allyGrp.position);
      grp.visible=true;
      allyGrp.visible=Boolean(allyTex);
-     if(!allyDropAnim.active)triggerAllyDrop();
     }
    }
   },
