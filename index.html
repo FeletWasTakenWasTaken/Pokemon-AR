@@ -300,7 +300,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/game/items.js"></script>
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=2"></script>
-<script src="src/ui/battle-ui.js?v=5"></script>
+<script src="src/ui/battle-ui.js?v=6"></script>
 <script src="src/ui/onboarding.js?v=6"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
@@ -418,6 +418,7 @@ const allySheets={front:null,back:null,side:"back"};
 const battleFx={playerLunge:0,wildLunge:0,playerHit:0,wildHit:0};
 const BATTLE_DIST_M=2.0; // Distancia real en metros entre tu Pokémon y el Pokémon salvaje en AR
 const dropAnim={active:false,phase:"idle",t:0,y:0,vy:0,startY:0,squashT:0,squashAmt:0,landed:false};
+const gridFade={active:false,t:0,dur:1.0};
 let arScaleMul=1; // 1.0 = escala 1:1 real según altura de pokemondb.net
 // Estimación métrica del terreno detectado en AR (1 unidad WebXR = 1 metro real calibrado por ARCore)
 const terrainEst={
@@ -791,16 +792,20 @@ async function loadSheet(s){
 }
 async function loadAllySheet(s){
  if(!R||!s||!s.src||s.cors===false)return;
+ allySheets.front=null;
+ allySheets.back=null;
  const bKey=`${s.id}|${s.shiny?1:0}|back`;
  const bRes=await getCachedSheet(bKey,s.src,s.mime,allyImg);
  allySheets.back=bRes;
  applyAllySheet(bRes,"back");
+ allySpr.material.uniformsNeedUpdate=true;
  allyGrp.visible=placed&&battleActive;
  // Precargamos también su sprite frontal para cuando camines enfrente de tu Pokémon en AR
- findSprite(s.id,Boolean(s.shiny)).then(async ff=>{
+ const targetId=s.id, targetShiny=Boolean(s.shiny);
+ findSprite(targetId,targetShiny).then(async ff=>{
   if(!ff||ff.cors===false)return;
-  const fRes=await getCachedSheet(`${s.id}|${s.shiny?1:0}|front`,ff.src,ff.mime,allyImg);
-  if(allyCurrent.id===s.id)allySheets.front=fRes;
+  const fRes=await getCachedSheet(`${targetId}|${targetShiny?1:0}|front`,ff.src,ff.mime,allyImg);
+  if(allyCurrent.id===targetId&&Boolean(allyCurrent.shiny)===targetShiny)allySheets.front=fRes;
  }).catch(()=>{});
 }
 function applyArCorners(tl,tr,bl,br,k=.2){
@@ -948,6 +953,12 @@ function onFrame(t,frame){
  }
   if(placed&&tex){
   const dt=Math.min(.05,Math.max(.001,(t-(onFrame.p||t))/1000));
+  if(gridFade.active){
+   gridFade.t+=dt;
+   const u=Math.min(1,gridFade.t/gridFade.dur);
+   reticle.children[0].material.opacity=.85*(1-u);
+   if(u>=1){gridFade.active=false;reticle.children[0].visible=false}
+  }
   if(fr.length>1){ft=Math.min(ft+t-(onFrame.p||t),1000);while(ft>=fr[fi]){ft-=fr[fi];fi=(fi+1)%fr.length}spr.material.uniforms.uFrame.value.set(fi/fr.length,1/fr.length)}
   // Cálculo de tamaño real: altura oficial de pokemondb.net × escala métrica del terreno × multiplicador
   const [pw,ph]=spr.userData.px;
@@ -1033,9 +1044,18 @@ function onFrame(t,frame){
 function setPlaced(v){
  placed=v;grp.visible=v;
  if(allyGrp)allyGrp.visible=v&&battleActive&&Boolean(allyTex);
- reticle.children[0].material.opacity=v?.28:.85;reticle.children[1].visible=!v;arTip.style.display=v?"none":"block";
- if(!v){resetTerrainEst();clearDust();dropAnim.active=false}
- else{triggerEntryDrop()}
+ reticle.children[1].visible=!v;arTip.style.display=v?"none":"block";
+ if(!v){
+  gridFade.active=false;
+  reticle.children[0].visible=true;
+  reticle.children[0].material.opacity=.85;
+  resetTerrainEst();clearDust();dropAnim.active=false;
+ }else{
+  reticle.children[0].visible=true;
+  reticle.children[0].material.opacity=.85;
+  gridFade.active=true; gridFade.t=0;
+  triggerEntryDrop();
+ }
  updateArHud(true);
 }
 function moveBattleDomToAR(inAR){

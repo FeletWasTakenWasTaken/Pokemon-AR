@@ -131,7 +131,7 @@
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "move-btn";
-          const isCur = mon === playerMon;
+          const isCur = mon.uid === playerMon.uid;
           btn.disabled = isCur || mon.hp <= 0;
           btn.style.setProperty("--mv-col", isCur ? "#ffc93c" : "#22c55e");
           btn.innerHTML = `
@@ -150,7 +150,7 @@
     }
 
     async function onSwitchPokemon(nextMon) {
-      if (busy || !active || nextMon === playerMon || nextMon.hp <= 0) return;
+      if (busy || !active || nextMon.uid === playerMon.uid || nextMon.hp <= 0) return;
       setBusy(true);
       showMainMenu();
       playerMon = nextMon;
