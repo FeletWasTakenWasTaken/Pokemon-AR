@@ -98,10 +98,13 @@
     if (!region) throw new Error("Región desconocida: " + regionId);
     const starterMeta = region.starters.find((s) => s.id === starterId) || region.starters[0];
     const db = await global.PokemonDB.getPokemon(starterMeta.id);
+    const moves = global.BattleEngine
+      ? await global.BattleEngine.getMovesForPokemon(db.slug, 5, starterMeta.moves)
+      : starterMeta.moves;
     const starter = makePokemonInstance(db, {
       spriteId: starterMeta.id,
       level: 5,
-      moves: starterMeta.moves,
+      moves,
       shiny: Math.random() < SHINY_ODDS,
     });
     const save = {
@@ -130,15 +133,52 @@
     const enc = global.GameRegions.pickWeightedEncounter(save.regionId);
     if (!enc) return null;
     const db = await global.PokemonDB.getPokemon(enc.id);
+    const moves = global.BattleEngine
+      ? await global.BattleEngine.getMovesForPokemon(db.slug, enc.level)
+      : ["Tackle", "Growl"];
     const wild = makePokemonInstance(db, {
       spriteId: enc.id,
       level: enc.level,
+      moves,
     });
     if (!save.pokedex.seen.includes(wild.slug)) {
       save.pokedex.seen.push(wild.slug);
       writeSave(save);
     }
     return { ...wild, routeName: enc.routeName };
+  }
+
+  function addCaughtPokemon(wildMon) {
+    const save = loadSave();
+    if (!save) return { where: "none" };
+    const clean = { ...wildMon };
+    delete clean.stages;
+    delete clean.routeName;
+    if (!save.pokedex.caught.includes(clean.slug)) save.pokedex.caught.push(clean.slug);
+    let where = "party";
+    if (save.party.length < 6) {
+      save.party.push(clean);
+    } else {
+      save.box.push(clean);
+      where = "box";
+    }
+    writeSave(save);
+    return { where, save };
+  }
+
+  function healParty() {
+    const save = loadSave();
+    if (!save) return;
+    for (const p of save.party) {
+      p.hp = p.maxHp;
+      p.status = null;
+      if (Array.isArray(p.moves)) {
+        for (const m of p.moves) {
+          if (m && typeof m === "object" && m.maxPp) m.pp = m.maxPp;
+        }
+      }
+    }
+    writeSave(save);
   }
 
   global.GameState = {
@@ -148,6 +188,8 @@
     clearSave,
     startNewGame,
     rollWildPokemon,
+    addCaughtPokemon,
+    healParty,
     makePokemonInstance,
     calcStats,
   };

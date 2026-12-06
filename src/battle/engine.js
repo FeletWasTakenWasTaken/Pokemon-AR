@@ -1,0 +1,272 @@
+/**
+ * Main-series Pokémon Battle Engine (Gen 5 mechanics).
+ * Uses official moves (data/moves.json) and level-up learnsets (data/learnsets.json)
+ * synced from pokemondb.net.
+ */
+(function (global) {
+  "use strict";
+
+  const MOVES_URL = "data/moves.json";
+  const LEARNSETS_URL = "data/learnsets.json";
+
+  let movesDb = null;
+  let learnsetsDb = null;
+  let loadPromise = null;
+
+  const PRIORITY_MOVES = new Set([
+    "quick-attack", "aqua-jet", "mach-punch", "bullet-punch", "ice-shard",
+    "shadow-sneak", "sucker-punch", "accelerock", "vacuum-wave", "water-shuriken",
+    "extreme-speed", "fake-out", "feint", "protect", "detect",
+  ]);
+
+  const DRAIN_MOVES = new Set([
+    "absorb", "mega-drain", "giga-drain", "leech-life", "drain-punch", "draining-kiss", "horn-leech",
+  ]);
+
+  function inferStatEffect(slug, effectText) {
+    const e = String(effectText || "").toLowerCase();
+    if (slug === "growl" || slug === "play-nice" || slug === "charm") return { target: "foe", stat: "atk", delta: -1 };
+    if (slug === "leer" || slug === "tail-whip") return { target: "foe", stat: "def", delta: -1 };
+    if (slug === "withdraw" || slug === "defense-curl" || slug === "harden") return { target: "self", stat: "def", delta: 1 };
+    if (slug === "string-shot" || slug === "scary-face") return { target: "foe", stat: "spe", delta: -1 };
+    if (slug === "howl" || slug === "meditate" || slug === "sharpen") return { target: "self", stat: "atk", delta: 1 };
+    if (slug === "swords-dance") return { target: "self", stat: "atk", delta: 2 };
+    if (slug === "agility" || slug === "rock-polish") return { target: "self", stat: "spe", delta: 2 };
+    if (slug === "sand-attack" || slug === "smokescreen") return { target: "foe", stat: "atk", delta: -1 };
+    if (e.includes("lowers opponent's attack")) return { target: "foe", stat: "atk", delta: -1 };
+    if (e.includes("lowers opponent's defense")) return { target: "foe", stat: "def", delta: -1 };
+    if (e.includes("lowers opponent's speed")) return { target: "foe", stat: "spe", delta: -1 };
+    if (e.includes("raises user's attack")) return { target: "self", stat: "atk", delta: 1 };
+    if (e.includes("raises user's defense")) return { target: "self", stat: "def", delta: 1 };
+    if (e.includes("raises user's speed")) return { target: "self", stat: "spe", delta: 1 };
+    return null;
+  }
+
+  function preload() {
+    if (loadPromise) return loadPromise;
+    loadPromise = Promise.all([
+      fetch(MOVES_URL).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch(LEARNSETS_URL).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([mJson, lJson]) => {
+      movesDb = (mJson && mJson.moves) || {};
+      learnsetsDb = (lJson && lJson.learnsets) || {};
+      return { movesDb, learnsetsDb };
+    });
+    return loadPromise;
+  }
+
+  function normalizeMoveSlug(nameOrSlug) {
+    return String(nameOrSlug || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+  }
+
+  function buildMoveInstance(nameOrSlug) {
+    const slug = normalizeMoveSlug(nameOrSlug);
+    const rec = (movesDb && movesDb[slug]) || {
+      name: slug.replace(/(^|-)([a-z])/g, (_, a, b) => a + b.toUpperCase()),
+      type: "normal",
+      cat: "physical",
+      power: 40,
+      acc: 100,
+      pp: 35,
+      effect: "",
+    };
+    return {
+      slug,
+      name: rec.name,
+      type: rec.type,
+      cat: rec.cat,
+      power: rec.power || 0,
+      acc: rec.acc || 100,
+      pp: rec.pp || 20,
+      maxPp: rec.pp || 20,
+      priority: PRIORITY_MOVES.has(slug) ? 1 : 0,
+      drain: DRAIN_MOVES.has(slug) ? 0.5 : 0,
+      statEffect: rec.cat === "status" ? inferStatEffect(slug, rec.effect) : null,
+      effect: rec.effect || "",
+    };
+  }
+
+  /**
+   * Returns up to 4 level-appropriate moves for a Pokémon from pokemondb.net learnsets.
+   */
+  async function getMovesForPokemon(slug, level, fallbackNames) {
+    await preload();
+    const key = String(slug || "").toLowerCase();
+    const ls = learnsetsDb && learnsetsDb[key];
+    let pickedSlugs = [];
+    if (Array.isArray(ls) && ls.length) {
+      const learned = ls.filter(([lv]) => lv <= level).map(([, mv]) => mv);
+      // Keep latest unique moves (up to 4)
+      const dedup = [];
+      for (const mv of learned) {
+        const i = dedup.indexOf(mv);
+        if (i !== -1) dedup.splice(i, 1);
+        dedup.push(mv);
+      }
+      pickedSlugs = dedup.slice(-4);
+    }
+    if (!pickedSlugs.length && Array.isArray(fallbackNames) && fallbackNames.length) {
+      pickedSlugs = fallbackNames.map(normalizeMoveSlug);
+    }
+    if (!pickedSlugs.length) pickedSlugs = ["tackle", "growl"];
+    return pickedSlugs.map(buildMoveInstance);
+  }
+
+  function stageMultiplier(stage) {
+    const s = Math.max(-6, Math.min(6, stage || 0));
+    return s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
+  }
+
+  function ensureBattleFields(mon) {
+    if (!mon.stages) mon.stages = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+    if (!Array.isArray(mon.moves) || !mon.moves.length || typeof mon.moves[0] === "string") {
+      mon.moves = (mon.moves || ["tackle", "growl"]).map(buildMoveInstance);
+    }
+    return mon;
+  }
+
+  function calcDamage(attacker, defender, move, opts = {}) {
+    if (!move || move.cat === "status" || !move.power) {
+      return { damage: 0, eff: 1, crit: false, stab: false };
+    }
+    const eff = global.TypeChart.getEffectiveness(move.type, defender.types);
+    if (eff === 0) return { damage: 0, eff: 0, crit: false, stab: false };
+
+    const deterministic = Boolean(opts.deterministic);
+    const crit = !deterministic && Math.random() < 1 / 16;
+
+    const isPhys = move.cat === "physical";
+    const atkKey = isPhys ? "atk" : "spa";
+    const defKey = isPhys ? "def" : "spd";
+    const atkStage = (attacker.stages && attacker.stages[atkKey]) || 0;
+    const defStage = (defender.stages && defender.stages[defKey]) || 0;
+
+    const effAtk = attacker.stats[atkKey] * stageMultiplier(crit ? Math.max(0, atkStage) : atkStage);
+    const effDef = Math.max(1, defender.stats[defKey] * stageMultiplier(crit ? Math.min(0, defStage) : defStage));
+
+    const lvFactor = Math.floor((2 * attacker.level) / 5) + 2;
+    let base = Math.floor(Math.floor(lvFactor * move.power * (effAtk / effDef)) / 50) + 2;
+
+    const stab = Array.isArray(attacker.types) && attacker.types.includes(move.type);
+    if (stab) base = Math.floor(base * 1.5);
+    if (crit) base = Math.floor(base * 1.5);
+    base = Math.floor(base * eff);
+    const rand = deterministic ? 0.925 : 0.85 + Math.random() * 0.15;
+    const damage = Math.max(1, Math.floor(base * rand));
+    return { damage, eff, crit, stab };
+  }
+
+  const STAT_LABELS = { atk: "Ataque", def: "Defensa", spa: "At. Esp.", spd: "Def. Esp.", spe: "Velocidad" };
+
+  function executeMove(attacker, defender, move) {
+    ensureBattleFields(attacker);
+    ensureBattleFields(defender);
+    if (move.pp > 0) move.pp--;
+
+    const logs = [`¡${attacker.name} usó ${move.name}!`];
+    if (move.acc < 100 && Math.random() * 100 > move.acc) {
+      logs.push(`¡El ataque de ${attacker.name} falló!`);
+      return { hit: false, damage: 0, eff: 1, crit: false, logs };
+    }
+
+    if (move.cat === "status") {
+      if (move.statEffect) {
+        const { target, stat, delta } = move.statEffect;
+        const tMon = target === "self" ? attacker : defender;
+        const prev = tMon.stages[stat] || 0;
+        const next = Math.max(-6, Math.min(6, prev + delta));
+        tMon.stages[stat] = next;
+        if (next === prev) {
+          logs.push(`¡${STAT_LABELS[stat]} de ${tMon.name} no puede ${delta > 0 ? "subir" : "bajar"} más!`);
+        } else {
+          logs.push(`¡${delta > 0 ? "Subió" : "Bajó"} ${STAT_LABELS[stat]} de ${tMon.name}!`);
+        }
+      } else {
+        logs.push(`No tuvo efecto notable por ahora.`);
+      }
+      return { hit: true, damage: 0, eff: 1, crit: false, logs };
+    }
+
+    const res = calcDamage(attacker, defender, move);
+    if (res.eff === 0) {
+      logs.push(`No afecta a ${defender.name}…`);
+      return { hit: true, damage: 0, eff: 0, crit: false, logs };
+    }
+
+    const dealt = Math.min(defender.hp, res.damage);
+    defender.hp = Math.max(0, defender.hp - dealt);
+
+    if (res.crit) logs.push("¡Un golpe crítico!");
+    if (res.eff >= 2) logs.push("¡Es súper eficaz!");
+    else if (res.eff <= 0.5) logs.push("No es muy eficaz…");
+
+    if (move.drain > 0 && dealt > 0 && attacker.hp < attacker.maxHp) {
+      const heal = Math.max(1, Math.floor(dealt * move.drain));
+      attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
+      logs.push(`¡${attacker.name} absorbió ${heal} PS!`);
+    }
+
+    return { hit: true, damage: dealt, eff: res.eff, crit: res.crit, logs };
+  }
+
+  function effectiveSpeed(mon) {
+    const stage = (mon.stages && mon.stages.spe) || 0;
+    return mon.stats.spe * stageMultiplier(stage);
+  }
+
+  function playerGoesFirst(player, playerMove, wild, wildMove) {
+    const pPrio = (playerMove && playerMove.priority) || 0;
+    const wPrio = (wildMove && wildMove.priority) || 0;
+    if (pPrio !== wPrio) return pPrio > wPrio;
+    const pSpe = effectiveSpeed(player);
+    const wSpe = effectiveSpeed(wild);
+    if (pSpe !== wSpe) return pSpe > wSpe;
+    return Math.random() < 0.5;
+  }
+
+  function tryCatch(wild, ballKey) {
+    const ballMult = ballKey === "ultraball" ? 2 : ballKey === "greatball" ? 1.5 : 1;
+    // Fórmula inspirada en Gen 5: cuanto menos HP tenga, mayor probabilidad de captura
+    const hpFactor = (3 * wild.maxHp - 2 * wild.hp) / (3 * wild.maxHp);
+    const baseRate = 0.55; // Tasa base amigable para rutas iniciales
+    const catchProb = Math.min(0.95, Math.max(0.08, hpFactor * baseRate * ballMult));
+    const caught = Math.random() < catchProb;
+    const shakes = caught ? 3 : Math.min(2, Math.max(1, Math.floor(Math.random() * 3)));
+    return { caught, shakes, catchProb };
+  }
+
+  function awardExp(playerMon, wildMon) {
+    const gain = Math.max(12, Math.floor((64 * wildMon.level) / 5));
+    playerMon.exp = (playerMon.exp || playerMon.level ** 3) + gain;
+    const leveledUp = [];
+    while (playerMon.exp >= (playerMon.level + 1) ** 3 && playerMon.level < 100) {
+      playerMon.level++;
+      playerMon.nextExp = (playerMon.level + 1) ** 3;
+      const prevMax = playerMon.maxHp;
+      const newStats = global.GameState.calcStats(playerMon.baseStats, playerMon.level, playerMon.ivs);
+      playerMon.stats = newStats;
+      playerMon.maxHp = newStats.hp;
+      playerMon.hp = Math.min(playerMon.maxHp, playerMon.hp + Math.max(1, newStats.hp - prevMax));
+      leveledUp.push(playerMon.level);
+    }
+    return { gain, leveledUp };
+  }
+
+  preload();
+
+  global.BattleEngine = {
+    preload,
+    buildMoveInstance,
+    getMovesForPokemon,
+    ensureBattleFields,
+    calcDamage,
+    executeMove,
+    playerGoesFirst,
+    tryCatch,
+    awardExp,
+  };
+})(window);

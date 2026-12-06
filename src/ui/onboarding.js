@@ -235,6 +235,10 @@
         openOnboarding();
         return;
       }
+      if (hooks.startWildBattle) {
+        await hooks.startWildBattle(wild);
+        return;
+      }
       const shinyTxt = wild.shiny ? "✨ ¡SHINY! " : "";
       await hooks.showPokemon(wild.id, wild.shiny, {
         banner: `${shinyTxt}¡Un ${wild.name} salvaje (Nv. ${wild.level}) apareció en ${wild.routeName}!`,
