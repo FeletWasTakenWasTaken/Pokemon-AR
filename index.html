@@ -2,6 +2,9 @@
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pokémon AR · Demo de sprites</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0d0f14;--panel:rgba(13,15,20,.86);--ink:#eef1f6;--mut:#98a2b3;--acc:#ffc93c;--line:rgba(255,255,255,.14);
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -9,7 +12,7 @@ box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:en
 :root[data-theme="dark"]{--bg:#0d0f14}
 html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
 *,*::before,*::after{box-sizing:inherit}
-body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overflow-x:hidden}
+body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:12px/1.4 "Silkscreen",monospace;overflow:hidden;overflow-x:hidden}
 #app{position:relative;height:100%;display:flex;flex-direction:column}
 #stage{position:relative;flex:1;min-height:0;overflow:hidden;background:#222}
 #scene{position:absolute;inset:0;background:
@@ -106,20 +109,33 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .lunge-wild{transform:translate(-62%,-92%)!important}
 #battleHud{position:absolute;left:0;right:0;top:calc(8px + env(safe-area-inset-top,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));pointer-events:none;z-index:15}
 #battleHud[hidden]{display:none!important}
-.g5-plate{position:absolute;width:min(58vw,236px);image-rendering:pixelated;user-select:none}
-.g5-plate.foe{left:8px;top:16px;aspect-ratio:319/48}
-.g5-plate.ally{right:8px;bottom:0;aspect-ratio:399/97}
-#arUI #battleHud{top:calc(56px + env(safe-area-inset-top,0px));bottom:calc(330px + env(safe-area-inset-bottom,0px))}
+.g5-plate{position:absolute;width:min(60vw,244px);image-rendering:pixelated;user-select:none}
+.g5-plate.foe{left:0;top:14px;aspect-ratio:124/16}
+.g5-plate.ally{right:0;bottom:0;aspect-ratio:120/25}
+#arUI #battleHud{top:calc(54px + env(safe-area-inset-top,0px));bottom:calc(330px + env(safe-area-inset-bottom,0px))}
 .g5-bg{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;display:block}
-.g5-name,.g5-lv,.g5-hpnum{position:absolute;font-weight:800;color:#fff;text-shadow:-1px -1px 0 #111,1px -1px 0 #111,-1px 1px 0 #111,1px 1px 0 #111,0 2px 3px rgba(0,0,0,.7);line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
-.g5-plate.foe .g5-name{left:6%;bottom:106%;font-size:clamp(12px,3.2vw,15px)}
-.g5-plate.foe .g5-lv{right:4%;bottom:106%;font-size:clamp(11px,3vw,13px);color:var(--acc)}
-.g5-plate.foe .g5-hp-slot{position:absolute;left:7.5%;top:22%;width:83.5%;height:54%;overflow:hidden;transform:skewX(-24deg);border-radius:2px}
-.g5-plate.ally .g5-name{left:10%;bottom:104%;font-size:clamp(12px,3.2vw,15px)}
-.g5-plate.ally .g5-lv{right:6%;bottom:104%;font-size:clamp(11px,3vw,13px);color:var(--acc)}
-.g5-plate.ally .g5-hp-slot{position:absolute;left:13.5%;top:25.5%;width:72%;height:20.5%;overflow:hidden;border-radius:2px}
-.g5-plate.ally .g5-exp-slot{position:absolute;left:18.5%;top:69.5%;width:59%;height:10.5%;overflow:hidden;border-radius:2px}
-.g5-plate.ally .g5-hp-txt{right:8%;top:49%;font-size:clamp(10px,2.7vw,12px)}
+.g5-name,.g5-lv,.g5-hpnum{position:absolute;font-weight:700;color:#fff;text-shadow:-1px -1px 0 #111,1px -1px 0 #111,-1px 1px 0 #111,1px 1px 0 #111,0 2px 2px rgba(0,0,0,.65);line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.g5-plate.foe .g5-name{left:4%;bottom:60%;font-size:clamp(10px,2.9vw,13px)}
+.g5-plate.foe .g5-lv{left:75.5%;bottom:60%;font-size:clamp(10px,2.7vw,12px)}
+.g5-plate.foe .g5-hp-slot{position:absolute;left:35.5%;top:55%;width:38.8%;height:16%;overflow:hidden}
+.g5-plate.ally .g5-name{left:15%;bottom:68%;font-size:clamp(10px,2.9vw,13px)}
+.g5-plate.ally .g5-lv{left:75%;bottom:68%;font-size:clamp(10px,2.7vw,12px)}
+.g5-plate.ally .g5-hp-slot{position:absolute;left:46.6%;top:34%;width:40%;height:11%;overflow:hidden}
+.g5-plate.ally .g5-exp-slot{position:absolute;left:31.7%;top:88%;width:61.6%;height:9%;overflow:hidden}
+.g5-plate.ally .g5-hp-cur{right:32%;top:49%;font-size:clamp(9px,2.5vw,11px)}
+.g5-plate.ally .g5-hp-max{left:73%;top:49%;font-size:clamp(9px,2.5vw,11px)}
+/* ---- VFX 2D (salto físico, rayo especial, flechas buff/debuff) ---- */
+@keyframes jumpAlly{0%{transform:translate(-50%,-100%)}45%{transform:translate(38%,-155%)}62%{transform:translate(45%,-118%)}100%{transform:translate(-50%,-100%)}}
+@keyframes jumpWild{0%{transform:translate(-50%,-100%)}45%{transform:translate(-135%,-145%)}62%{transform:translate(-140%,-85%)}100%{transform:translate(-50%,-100%)}}
+.jump-ally{animation:jumpAlly .42s ease-in-out}
+.jump-wild{animation:jumpWild .42s ease-in-out}
+.vfx-beam-2d{position:absolute;height:14px;transform-origin:0 50%;border-radius:999px;pointer-events:none;z-index:12;animation:beamPop .44s ease-out forwards}
+@keyframes beamPop{0%{opacity:0;filter:brightness(1.8)}20%{opacity:1}80%{opacity:.95}100%{opacity:0}}
+.vfx-arrow-2d{position:absolute;font-size:16px;font-weight:700;pointer-events:none;z-index:14;text-shadow:-1px -1px 0 #111,1px -1px 0 #111,-1px 1px 0 #111,1px 1px 0 #111}
+.vfx-arrow-2d.up{color:#ff4d4d;bottom:10%;animation:arrowUp .65s ease-out forwards}
+.vfx-arrow-2d.down{color:#38bdf8;top:0%;animation:arrowDown .65s ease-out forwards}
+@keyframes arrowUp{0%{transform:translateY(0);opacity:0}20%{opacity:1}100%{transform:translateY(-54px);opacity:0}}
+@keyframes arrowDown{0%{transform:translateY(0);opacity:0}20%{opacity:1}100%{transform:translateY(54px);opacity:0}}
 .hp-fill{height:100%;width:100%;background:#22c55e;transition:width .35s ease,background .35s ease}
 .exp-fill{height:100%;width:0%;background:#38bdf8;transition:width .4s ease}
 .g-m{color:#38bdf8}.g-f{color:#f472b6}
@@ -156,17 +172,18 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
  <div id="allyGround"><div id="allyShadow"></div><div id="allySprite"><img id="allyImg" alt="Tu Pokémon"></div></div>
  <div id="battleHud" hidden>
   <div class="g5-plate foe">
-   <img class="g5-bg" src="assets/ui/hp-foe.png?v=2" alt="">
+   <img class="g5-bg" src="assets/ui/hp-foe.png?v=3" alt="">
    <span class="g5-name" id="foeName">Salvaje</span>
-   <span class="g5-lv" id="foeLv">Nv.2</span>
+   <span class="g5-lv" id="foeLv">2</span>
    <div class="g5-hp-slot"><div class="hp-fill" id="foeHpBar"></div></div>
   </div>
   <div class="g5-plate ally">
-   <img class="g5-bg" src="assets/ui/hp-ally.png?v=2" alt="">
+   <img class="g5-bg" src="assets/ui/hp-ally.png?v=3" alt="">
    <span class="g5-name" id="allyName">Compañero</span>
-   <span class="g5-lv" id="allyLv">Nv.5</span>
+   <span class="g5-lv" id="allyLv">5</span>
    <div class="g5-hp-slot"><div class="hp-fill" id="allyHpBar"></div></div>
-   <span class="g5-hpnum g5-hp-txt" id="allyHpTxt">20/20</span>
+   <span class="g5-hpnum g5-hp-cur" id="allyHpCur">20</span>
+   <span class="g5-hpnum g5-hp-max" id="allyHpMax">20</span>
    <div class="g5-exp-slot"><div class="exp-fill" id="allyExpBar"></div></div>
   </div>
  </div>
@@ -248,9 +265,10 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/type-chart.js"></script>
 <script src="src/battle/ai.js"></script>
 <script src="src/battle/engine.js"></script>
+<script src="src/battle/vfx.js"></script>
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js"></script>
-<script src="src/ui/battle-ui.js?v=3"></script>
+<script src="src/ui/battle-ui.js?v=4"></script>
 <script src="src/ui/onboarding.js?v=3"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
@@ -362,7 +380,7 @@ function stopSampling(){clearInterval(sampTimer);sampTimer=null;lastRGB=null;tin
 /* ---- AR de piso: WebXR (hit-test + light-estimation + escala métrica real) con three.js ---- */
 const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip"), arMeta=$("arMeta");
 let R,sc3,cam3,reticle,grp,spr,shd,allyGrp,allySpr,allyShd,allyTex=null,allyFr=[],allyFi=0,allyFt=0,dustGrp,dustTex=null,dustList=[],tex=null,lc,lcQ=null,ses=null,hit=null,probe=null,glBind=null,camRT=null,camSc=null,camCam=null,camThreeTex=null,camBuf=new Uint8Array(64),groundRGB=[.5,.5,.5],camSampleBad=false,lightMode="none",lastCamSampleAt=0,lastCamOkAt=0,placed=false,fr=[],fi=0,ft=0;
-let battleActive=false, battleUI=null, onboardingUI=null, lastViewerPos=null;
+let battleActive=false, battleUI=null, battleVFX=null, onboardingUI=null, lastViewerPos=null;
 let allyCurrent={name:"",id:"",src:"",cors:true,heightMeters:0.7,weightKg:15,floatHint:"auto"};
 const battleFx={playerLunge:0,wildLunge:0,playerHit:0,wildHit:0};
 const BATTLE_DIST_M=2.0; // Distancia real en metros entre tu Pokémon y el Pokémon salvaje en AR
@@ -463,7 +481,7 @@ function initGL(){
  shd=new THREE.Mesh(flat(new THREE.PlaneGeometry(1,1)),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,
   map:cTex(128,128,x=>{const g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,"#000");g.addColorStop(.55,"#000");g.addColorStop(1,"rgba(0,0,0,0)");x.fillStyle=g;x.fillRect(0,0,128,128)})}));
  shd.renderOrder=2;
- // Helper para crear material shader con gradiente de luz de 4 esquinas (+ flash de golpe)
+ // Helper para crear material shader con gradiente de luz de 4 esquinas (+ tinte de VFX/golpe)
  const makeLitSpriteMat=()=>new THREE.ShaderMaterial({
   uniforms:{
    tMap:{value:null},
@@ -472,14 +490,16 @@ function initGL(){
    uTR:{value:lcQ.tr},
    uBL:{value:lcQ.bl},
    uBR:{value:lcQ.br},
-   uFlash:{value:0}
+   uFlash:{value:0},
+   uTintColor:{value:new THREE.Color(1,1,1)},
+   uTintAmt:{value:0}
   },
   vertexShader:"varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
   fragmentShader:`
    uniform sampler2D tMap;
    uniform vec2 uFrame;
-   uniform vec3 uTL,uTR,uBL,uBR;
-   uniform float uFlash;
+   uniform vec3 uTL,uTR,uBL,uBR,uTintColor;
+   uniform float uFlash,uTintAmt;
    varying vec2 vUv;
    void main(){
     vec4 c=texture2D(tMap,vec2(uFrame.x+vUv.x*uFrame.y,vUv.y));
@@ -487,7 +507,8 @@ function initGL(){
     vec3 topC=mix(uTL,uTR,vUv.x);
     vec3 botC=mix(uBL,uBR,vUv.x);
     vec3 lit=mix(botC,topC,vUv.y);
-    vec3 col=mix(c.rgb*lit,vec3(1.0),uFlash);
+    vec3 col=mix(c.rgb*lit,uTintColor,uTintAmt);
+    col=mix(col,vec3(1.0),uFlash);
     gl_FragColor=vec4(col,c.a);
    }`,
   transparent:true,side:THREE.DoubleSide,toneMapped:false
@@ -908,18 +929,19 @@ function onFrame(t,frame){
     if(u>=1){dropAnim.active=false;dropAnim.phase="idle"}
    }
   }
+  const vfxOut=battleVFX?battleVFX.update3D(dt,lastViewerPos,grp,allyGrp,spr,allySpr):{wildJumpOffset:[0,0,0],allyJumpOffset:[0,0,0]};
+  const [wJx,wJy,wJz]=vfxOut.wildJumpOffset, [aJx,aJy,aJz]=vfxOut.allyJumpOffset;
   battleFx.wildLunge=Math.max(0,battleFx.wildLunge-dt*4.5);
   battleFx.playerLunge=Math.max(0,battleFx.playerLunge-dt*4.5);
   battleFx.wildHit=Math.max(0,battleFx.wildHit-dt*3.5);
   battleFx.playerHit=Math.max(0,battleFx.playerHit-dt*3.5);
-  const wLungeZ=Math.sin(battleFx.wildLunge*Math.PI)*.22;
   spr.scale.set(w*sxMul,h*syMul,1);
-  spr.position.set(S["sprite.x"]*.004,footOffset+extraY+S["sprite.lift"]*.004,wLungeZ);
+  spr.position.set(S["sprite.x"]*.004+wJx,footOffset+extraY+wJy+S["sprite.lift"]*.004,wJz);
   spr.material.uniforms.uFlash.value=battleFx.wildHit>.5?1:0;
   const shFactor=extraY>0?1/(1+extraY*(flt?.65:1.1)):1;
   const sw=visW*.85*S["shadow.sx"]*shFactor;
   shd.scale.set(sw,1,sw*.55*S["shadow.sy"]);
-  shd.position.set(S["shadow.x"]*.004,.003,S["shadow.y"]*.004);
+  shd.position.set(S["shadow.x"]*.004+wJx,.003,S["shadow.y"]*.004+wJz);
   shd.material.opacity=S["shadow.op"]*(extraY>0?Math.max(.35,shFactor):1);
   // Renderizar también a tu Pokémon (back sprite) a 2 metros en combate AR
   if(battleActive&&allyTex&&allyGrp.visible){
@@ -931,15 +953,14 @@ function onFrame(t,frame){
    const aw=apw*aMpp, ah=aph*aMpp, aFoot=-ab.bottomPad*aMpp;
    const aFlt=allyCurrent.floatHint==="yes"&&!ab.gifGrounded;
    const aHover=aFlt?Math.max(.18,Math.min(.75,aH*.32))+Math.sin(t*.0026+1)*.03:0;
-   const pLungeZ=-Math.sin(battleFx.playerLunge*Math.PI)*.22;
    allySpr.scale.set(aw,ah,1);
-   allySpr.position.set(0,aFoot+aHover,pLungeZ);
+   allySpr.position.set(aJx,aFoot+aHover+aJy,aJz);
    allySpr.material.uniforms.uFlash.value=battleFx.playerHit>.5?1:0;
    const aVisW=ab.contentW*aMpp;
    const aShF=aHover>0?1/(1+aHover*.65):1;
    const aSw=aVisW*.85*S["shadow.sx"]*aShF;
    allyShd.scale.set(aSw,1,aSw*.55*S["shadow.sy"]);
-   allyShd.position.set(0,.003,0);
+   allyShd.position.set(aJx,.003,aJz);
    allyShd.material.opacity=S["shadow.op"]*(aHover>0?Math.max(.45,aShF):1);
   }
   if(dustList.length){
@@ -1078,6 +1099,17 @@ async function loadAlly(mon){
 }
 $("battlePanel").addEventListener("beforexrselect",e=>e.preventDefault());
 async function init(){
+ battleVFX=BattleVFX.createBattleVFX({
+  getScene:()=>sc3,
+  getWildGrp:()=>grp,
+  getAllyGrp:()=>allyGrp,
+  isInAR:()=>Boolean(ses&&placed),
+  stageEl,
+  wildSpriteEl:spriteEl,
+  allySpriteEl,
+  wildImg:img,
+  allyImg
+ });
  battleUI=BattleUI.initBattleUI({
   onStart: async (playerMon, wildMon) => {
    battleActive=true;
@@ -1091,6 +1123,9 @@ async function init(){
      allyGrp.visible=Boolean(allyTex);
     }
    }
+  },
+  onMoveFx: async (info) => {
+   if(battleVFX)await battleVFX.playMove(info);
   },
   onAttack: (who) => {
    if(who==="player"){

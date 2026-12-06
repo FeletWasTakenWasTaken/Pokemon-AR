@@ -37,7 +37,8 @@
     const allyName = document.getElementById("allyName");
     const allyLv = document.getElementById("allyLv");
     const allyHpBar = document.getElementById("allyHpBar");
-    const allyHpTxt = document.getElementById("allyHpTxt");
+    const allyHpCur = document.getElementById("allyHpCur");
+    const allyHpMax = document.getElementById("allyHpMax");
     const allyExpBar = document.getElementById("allyExpBar");
 
     const btnFight = document.getElementById("btnFight");
@@ -63,17 +64,18 @@
     function renderBars() {
       if (!playerMon || !wildMon) return;
       foeName.innerHTML = `${wildMon.shiny ? "✨ " : ""}${wildMon.name} ${genderHtml(wildMon.gender)}`;
-      foeLv.textContent = `Nv.${wildMon.level}`;
+      foeLv.textContent = String(wildMon.level);
       const fRatio = Math.max(0, Math.min(1, wildMon.hp / Math.max(1, wildMon.maxHp)));
       foeHpBar.style.width = (fRatio * 100).toFixed(1) + "%";
       foeHpBar.style.background = hpColor(fRatio);
 
       allyName.innerHTML = `${playerMon.shiny ? "✨ " : ""}${playerMon.name} ${genderHtml(playerMon.gender)}`;
-      allyLv.textContent = `Nv.${playerMon.level}`;
+      allyLv.textContent = String(playerMon.level);
       const aRatio = Math.max(0, Math.min(1, playerMon.hp / Math.max(1, playerMon.maxHp)));
       allyHpBar.style.width = (aRatio * 100).toFixed(1) + "%";
       allyHpBar.style.background = hpColor(aRatio);
-      allyHpTxt.textContent = `${playerMon.hp}/${playerMon.maxHp}`;
+      allyHpCur.textContent = String(playerMon.hp);
+      allyHpMax.textContent = String(playerMon.maxHp);
 
       const curFloor = playerMon.level ** 3;
       const nextFloor = (playerMon.level + 1) ** 3;
@@ -177,10 +179,14 @@
     }
 
     async function playAttackSequence(who, attacker, defender, move) {
-      if (hooks.onAttack) hooks.onAttack(who);
       const res = global.BattleEngine.executeMove(attacker, defender, move);
-      if (res.hit && res.damage > 0 && hooks.onHit) {
-        hooks.onHit(who === "player" ? "wild" : "player");
+      if (hooks.onMoveFx) {
+        await hooks.onMoveFx({ who, move, hit: res.hit, damage: res.damage, eff: res.eff });
+      } else {
+        if (hooks.onAttack) hooks.onAttack(who);
+        if (res.hit && res.damage > 0 && hooks.onHit) {
+          hooks.onHit(who === "player" ? "wild" : "player");
+        }
       }
       renderBars();
       for (const line of res.logs) {
