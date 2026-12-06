@@ -10,61 +10,69 @@
     water: { label: "Agua", bg: "#3b82f6" },
   };
 
-  function spriteThumbUrl(id) {
-    return "Sprites/" + id + ".gif";
-  }
+  // [canvasW, canvasH, opaqueH, bottomPad, ext] medidos directamente de Sprites/
+  // Garantiza tamaño visual idéntico y pies alineados en Gen I–VIII incluso en file:// o con caché
+  const STARTER_BOUNDS = {
+    bulbasaur: [37, 38, 33, 0, ".gif"],
+    charmander: [41, 42, 42, 0, ".gif"],
+    squirtle: [39, 43, 39, 0, ".gif"],
+    chikorita: [41, 56, 44, 0, ".gif"],
+    cyndaquil: [44, 37, 37, 0, ".gif"],
+    totodile: [43, 59, 36, 0, ".gif"],
+    treecko: [43, 63, 45, 6, ".gif"],
+    torchic: [33, 47, 43, 0, ".gif"],
+    mudkip: [43, 49, 42, 0, ".gif"],
+    turtwig: [31, 42, 42, 0, ".gif"],
+    chimchar: [41, 56, 45, 1, ".gif"],
+    piplup: [30, 41, 35, 1, ".gif"],
+    snivy: [48, 44, 37, 1, ".gif"],
+    tepig: [44, 48, 39, 2, ".gif"],
+    oshawott: [46, 52, 36, 0, ".gif"],
+    chespin: [96, 96, 47, 25, ".png"],
+    fennekin: [44, 45, 43, 0, ".gif"],
+    froakie: [96, 96, 35, 25, ".gif"],
+    rowlet: [63, 35, 35, 0, ".gif"],
+    litten: [48, 49, 40, 0, ".gif"],
+    popplio: [46, 55, 39, 1, ".gif"],
+    grookey: [96, 96, 42, 12, ".gif"],
+    scorbunny: [96, 96, 51, 13, ".gif"],
+    sobble: [96, 96, 46, 1, ".gif"],
+  };
 
-  // Normaliza la altura visual visible (descontando márgenes transparentes de sprites 96×96)
-  // manteniendo la animación GIF intacta
-  function normalizePreviewSize(imgEl, targetPx) {
-    try {
-      const w = imgEl.naturalWidth, h = imgEl.naturalHeight;
-      if (!w || !h) return;
-      const cv = document.createElement("canvas");
-      cv.width = w; cv.height = h;
-      const cx = cv.getContext("2d", { willReadFrequently: true });
-      cx.drawImage(imgEl, 0, 0);
-      const d = cx.getImageData(0, 0, w, h).data;
-      let minY = h, maxY = -1;
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          if (d[(y * w + x) * 4 + 3] > 20) {
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
-          }
-        }
-      }
-      if (maxY < minY) return;
-      const opaqueH = Math.max(1, maxY - minY + 1);
-      const bottomPad = Math.max(0, h - 1 - maxY);
-      const scale = targetPx / opaqueH;
-      imgEl.style.height = Math.round(h * scale) + "px";
-      imgEl.style.width = "auto";
-      imgEl.style.maxHeight = "none";
-      imgEl.style.marginBottom = -Math.round(bottomPad * scale) + "px";
-    } catch (_) {
-      // Si el sprite vino de un origen sin CORS, dejamos un tamaño fijo razonable
+  function applyExactSpriteSize(imgEl, id, targetPx) {
+    const b = STARTER_BOUNDS[id];
+    if (!b) {
       imgEl.style.height = targetPx + "px";
       imgEl.style.width = "auto";
+      return;
     }
+    const [w, h, opaqueH, bottomPad] = b;
+    const scale = targetPx / opaqueH;
+    imgEl.style.width = Math.round(w * scale) + "px";
+    imgEl.style.height = Math.round(h * scale) + "px";
+    imgEl.style.maxWidth = "none";
+    imgEl.style.maxHeight = "none";
+    imgEl.style.marginBottom = -Math.round(bottomPad * scale) + "px";
   }
 
-  function attachSpriteFallback(imgEl, id, targetPx) {
-    const chain = [
-      "Sprites/" + id + ".png",
+  function loadStarterPreview(imgEl, id, targetPx) {
+    const b = STARTER_BOUNDS[id];
+    const primaryExt = b ? b[4] : ".gif";
+    const fallbacks = [
+      "Sprites/" + id + (primaryExt === ".gif" ? ".png" : ".gif"),
       "https://play.pokemonshowdown.com/sprites/gen5ani/" + id + ".gif",
       "https://play.pokemonshowdown.com/sprites/gen5/" + id + ".png",
     ];
     let step = 0;
-    imgEl.onload = () => normalizePreviewSize(imgEl, targetPx);
+    applyExactSpriteSize(imgEl, id, targetPx);
     imgEl.onerror = () => {
-      if (step < chain.length) {
-        imgEl.src = chain[step++];
+      if (step < fallbacks.length) {
+        imgEl.src = fallbacks[step++];
       } else {
         imgEl.onerror = null;
       }
     };
-    if (imgEl.complete && imgEl.naturalWidth) normalizePreviewSize(imgEl, targetPx);
+    imgEl.src = "Sprites/" + id + primaryExt;
   }
 
   function initGameUI(hooks) {
@@ -115,7 +123,7 @@
         const spritesHtml = reg.starters
           .map(
             (s) =>
-              `<div class="gen-mini-wrap"><img class="gen-mini" data-id="${s.id}" src="${spriteThumbUrl(s.id)}" alt="${s.name}"></div>`
+              `<div class="gen-mini-wrap"><img class="gen-mini" data-id="${s.id}" alt="${s.name}"></div>`
           )
           .join("");
 
@@ -126,7 +134,7 @@
           <div class="gen-route">${reg.routeName}</div>
         `;
         card.querySelectorAll("img.gen-mini").forEach((im) =>
-          attachSpriteFallback(im, im.dataset.id, 44)
+          loadStarterPreview(im, im.dataset.id, 42)
         );
         card.onclick = () => selectRegion(reg);
         genGrid.appendChild(card);
@@ -156,12 +164,12 @@
         card.className = "starter-card";
         card.dataset.id = st.id;
         card.innerHTML = `
-          <div class="starter-img-wrap"><img src="${spriteThumbUrl(st.id)}" alt="${st.name}"></div>
+          <div class="starter-img-wrap"><img alt="${st.name}"></div>
           <div class="starter-name">${st.name}</div>
           <span class="type-pill" style="background:${tInfo.bg}">${tInfo.label}</span>
           <div class="starter-meta" data-meta="${st.id}">Cargando datos…</div>
         `;
-        attachSpriteFallback(card.querySelector("img"), st.id, 66);
+        loadStarterPreview(card.querySelector("img"), st.id, 64);
         card.onclick = () => {
           pickedStarter = st;
           starterGrid.querySelectorAll(".starter-card").forEach((c) => {
