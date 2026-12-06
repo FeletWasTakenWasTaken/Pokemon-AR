@@ -298,7 +298,7 @@
               const fainted = save.party.find((p) => p.hp <= 0);
               if (!fainted) return alert("No tenés Pokémon debilitados.");
               save.bag[it.id]--;
-              fainted.hp = Math.max(1, Math.floor(fainted.maxHp * 0.5));
+              fainted.hp = Math.max(1, Math.floor(fainted.maxHp * (it.heal || 0.5)));
             } else {
               const injured = save.party.find((p) => p.hp > 0 && p.hp < p.maxHp);
               if (!injured) return alert("Todos tus Pokémon tienen los PS al máximo.");

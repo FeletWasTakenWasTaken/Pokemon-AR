@@ -127,8 +127,12 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 /* ---- VFX 2D (salto físico, rayo de partículas especial, flechas buff/debuff) ---- */
 @keyframes jumpAlly{0%{transform:translate(-50%,-100%)}45%{transform:translate(38%,-160%)}58%{transform:translate(46%,-118%)}100%{transform:translate(-50%,-100%)}}
 @keyframes jumpWild{0%{transform:translate(-50%,-100%)}45%{transform:translate(-135%,-150%)}58%{transform:translate(-142%,-85%)}100%{transform:translate(-50%,-100%)}}
+@keyframes jumpAllyMiss{0%{transform:translate(-50%,-100%)}48%{transform:translate(-15%,-175%)}62%{transform:translate(15%,-155%)}100%{transform:translate(-50%,-100%)}}
+@keyframes jumpWildMiss{0%{transform:translate(-50%,-100%)}48%{transform:translate(-95%,-165%)}62%{transform:translate(-115%,-135%)}100%{transform:translate(-50%,-100%)}}
 .jump-ally{animation:jumpAlly .72s ease-in-out}
 .jump-wild{animation:jumpWild .72s ease-in-out}
+.jump-ally-miss{animation:jumpAllyMiss .72s ease-in-out}
+.jump-wild-miss{animation:jumpWildMiss .72s ease-in-out}
 .vfx-orb-2d{position:absolute;border-radius:3px;pointer-events:none;z-index:13;opacity:0;animation:orbFly .52s ease-out forwards}
 @keyframes orbFly{0%{transform:translate(-50%,-50%) scale(.7);opacity:0}18%{opacity:1}82%{opacity:.95}100%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.45);opacity:0}}
 .vfx-arrow-2d{position:absolute;font-size:17px;font-weight:700;pointer-events:none;z-index:14;text-shadow:-1px -1px 0 #111,1px -1px 0 #111,-1px 1px 0 #111,1px 1px 0 #111}
@@ -137,8 +141,8 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 @keyframes arrowUp{0%{transform:translateY(0);opacity:0}18%{opacity:1}100%{transform:translateY(-62px);opacity:0}}
 @keyframes arrowDown{0%{transform:translateY(0);opacity:0}18%{opacity:1}100%{transform:translateY(62px);opacity:0}}
 .vfx-ball-2d{position:absolute;width:34px;height:34px;image-rendering:pixelated;pointer-events:none;z-index:16;transform:translate(-50%,-50%)}
-.vfx-ball-2d.throw{left:6%;top:96%;animation:ballThrow2D .78s ease-out forwards}
-.vfx-ball-2d.return{left:28%;top:72%;animation:ballReturn2D .38s ease-in forwards}
+.vfx-ball-2d.throw{left:6%;top:96%;animation:ballThrow2D 1.35s ease-out forwards}
+.vfx-ball-2d.return{left:28%;top:72%;animation:ballReturn2D .62s ease-in forwards}
 @keyframes ballThrow2D{0%{left:4%;top:96%;transform:translate(-50%,-50%) rotate(0deg)}45%{left:28%;top:54%;transform:translate(-50%,-50%) rotate(320deg)}60%{left:28%;top:76%;transform:translate(-50%,-50%) rotate(360deg)}72%{left:28%;top:74%;transform:translate(-50%,-50%) rotate(382deg)}84%{left:28%;top:76%;transform:translate(-50%,-50%) rotate(340deg)}100%{left:28%;top:76%;transform:translate(-50%,-50%) scale(1.3);opacity:0}}
 @keyframes ballReturn2D{0%{left:28%;top:72%;transform:translate(-50%,-50%) scale(.9) rotate(0deg);opacity:1}100%{left:4%;top:96%;transform:translate(-50%,-50%) scale(1.1) rotate(-360deg);opacity:0}}
 /* ---- Modal de Mochila y Equipo en Menú Principal ---- */
@@ -159,7 +163,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .g-m{color:#38bdf8}.g-f{color:#f472b6}
 .px-ico{width:18px;height:18px;image-rendering:pixelated;vertical-align:-4px;margin-right:4px;object-fit:contain}
 #battlePanel{background:rgba(13,15,20,.88);border:1px solid var(--line);border-radius:16px;padding:10px;pointer-events:auto;margin-bottom:8px}
-#battlePanel[hidden],#battleMainMenu[hidden],#battleMovesMenu[hidden],#battleBagMenu[hidden],#battlePartyMenu[hidden]{display:none!important}
+#battlePanel[hidden],#battleMainMenu[hidden],#battleMovesMenu[hidden],#battleBagMenu[hidden],#battlePartyMenu[hidden],#battleLearnMenu[hidden]{display:none!important}
 .sub-menu-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .sub-back-btn{padding:0;width:38px;height:38px;min-height:38px;border:none;background:none;display:flex;align-items:center;justify-content:center}
 .sub-back-btn img{width:100%;height:100%;image-rendering:pixelated;display:block}
@@ -238,6 +242,11 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
    <div class="sub-menu-head"><button id="btnBackParty" class="sub-back-btn" aria-label="Atrás"><img src="assets/ui/btn-back.png?v=2" alt="←"></button><span class="sub-menu-title">Tu equipo</span></div>
    <div id="battlePartyGrid" class="battle-grid"></div>
   </div>
+  <div id="battleLearnMenu" hidden>
+   <div id="battleLearnNew" style="font-size:11px;margin-bottom:6px;color:var(--ink)"></div>
+   <div id="battleLearnGrid" class="battle-grid"></div>
+   <div style="margin-top:6px"><button id="btnSkipLearn" style="width:100%;border-radius:12px">No aprender</button></div>
+  </div>
  </div>
  <div id="trainerBar" hidden>
   <span class="tb-pill" id="tbRegion">Sinnoh</span>
@@ -300,12 +309,12 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="pokedex-db.js"></script>
 <script src="src/battle/type-chart.js"></script>
 <script src="src/battle/ai.js"></script>
-<script src="src/battle/engine.js"></script>
-<script src="src/battle/vfx.js?v=3"></script>
-<script src="src/game/items.js"></script>
+<script src="src/battle/engine.js?v=2"></script>
+<script src="src/battle/vfx.js?v=4"></script>
+<script src="src/game/items.js?v=2"></script>
 <script src="src/game/regions.js"></script>
-<script src="src/game/state.js?v=2"></script>
-<script src="src/ui/battle-ui.js?v=7"></script>
+<script src="src/game/state.js?v=3"></script>
+<script src="src/ui/battle-ui.js?v=8"></script>
 <script src="src/ui/onboarding.js?v=6"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
@@ -1283,6 +1292,21 @@ async function init(){
    if(battleVFX)await battleVFX.playFaint(who);
    if(who==="player"&&allyGrp)allyGrp.visible=false;
    if(who==="wild"&&grp)grp.visible=false;
+  },
+  onEvolve: async (evolvedMon) => {
+   // Animación clásica de evolución: pulsos blancos crecientes y cambio al sprite evolucionado
+   for(let i=0;i<6;i++){
+    battleFx.playerHit=1;
+    allyImg.classList.add("hit-flash");
+    await new Promise(r=>setTimeout(r,150-i*12));
+    allyImg.classList.remove("hit-flash");
+    await new Promise(r=>setTimeout(r,130-i*10));
+   }
+   await loadAlly(evolvedMon);
+   battleFx.playerHit=1;
+   allyImg.classList.add("hit-flash");
+   await new Promise(r=>setTimeout(r,260));
+   allyImg.classList.remove("hit-flash");
   },
   onAttack: (who) => {
    if(who==="player"){

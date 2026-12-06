@@ -30,6 +30,10 @@
     const bagGrid = document.getElementById("battleBagGrid");
     const partyMenu = document.getElementById("battlePartyMenu");
     const partyGrid = document.getElementById("battlePartyGrid");
+    const learnMenu = document.getElementById("battleLearnMenu");
+    const learnNewInfo = document.getElementById("battleLearnNew");
+    const learnGrid = document.getElementById("battleLearnGrid");
+    const btnSkipLearn = document.getElementById("btnSkipLearn");
 
     const foeName = document.getElementById("foeName");
     const foeLv = document.getElementById("foeLv");
@@ -92,7 +96,70 @@
       movesMenu.hidden = true;
       bagMenu.hidden = true;
       partyMenu.hidden = true;
+      if (learnMenu) learnMenu.hidden = true;
       mainMenu.hidden = false;
+    }
+
+    function promptForgetMove(mon, newMove) {
+      return new Promise((resolve) => {
+        if (!learnMenu || !learnGrid) return resolve(-1);
+        const tm = global.TypeChart.getTypeMeta(newMove.type);
+        const catLbl = newMove.cat === "physical" ? "Fís" : newMove.cat === "special" ? "Esp" : "Est";
+        const pwrLbl = newMove.power ? `Pow ${newMove.power}` : "Estado";
+        learnNewInfo.innerHTML = `Nuevo: <b>${newMove.name}</b> <span class="type-pill" style="background:${tm.color}">${tm.label}</span> (${catLbl} · ${pwrLbl})`;
+        learnGrid.innerHTML = "";
+        mon.moves.forEach((mv, idx) => {
+          const mt = global.TypeChart.getTypeMeta(mv.type);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "move-btn";
+          btn.style.setProperty("--mv-col", mt.color);
+          btn.innerHTML = `
+            <div class="mv-top"><b>Olvidar ${mv.name}</b><span class="type-pill" style="background:${mt.color}">${mt.label}</span></div>
+            <div class="mv-sub"><span>${mv.power ? "Pow " + mv.power : "Estado"}</span><span>PP ${mv.pp}/${mv.maxPp}</span></div>
+          `;
+          btn.addEventListener("beforexrselect", (e) => e.preventDefault());
+          btn.onclick = () => {
+            learnMenu.hidden = true;
+            resolve(idx);
+          };
+          learnGrid.appendChild(btn);
+        });
+        btnSkipLearn.disabled = false;
+        btnSkipLearn.onclick = () => {
+          learnMenu.hidden = true;
+          resolve(-1);
+        };
+        mainMenu.hidden = true;
+        movesMenu.hidden = true;
+        bagMenu.hidden = true;
+        partyMenu.hidden = true;
+        learnMenu.hidden = false;
+      });
+    }
+
+    async function processLearnedMoves(mon, movesToLearn) {
+      for (const mv of movesToLearn || []) {
+        if (mon.moves.length < 4) {
+          mon.moves.push(mv);
+          global.GameState.writeSave(global.GameState.loadSave());
+          setLog(`¡${mon.name} aprendió ${mv.name}!`);
+          await wait(950);
+        } else {
+          setLog(`¡${mon.name} quiere aprender ${mv.name}! Elegí qué movimiento olvidar.`);
+          const idx = await promptForgetMove(mon, mv);
+          if (idx >= 0) {
+            const old = mon.moves[idx];
+            mon.moves[idx] = mv;
+            global.GameState.writeSave(global.GameState.loadSave());
+            setLog(`¡1, 2 y… listo! ${mon.name} olvidó ${old.name} y aprendió ${mv.name}!`);
+            await wait(1100);
+          } else {
+            setLog(`${mon.name} no aprendió ${mv.name}.`);
+            await wait(800);
+          }
+        }
+      }
     }
 
     function showBagMenu() {
@@ -242,7 +309,21 @@
       await wait(950);
       for (const lv of expRes.leveledUp) {
         setLog(`¡${playerMon.name} subió al nivel ${lv}!`);
-        await wait(900);
+        await wait(850);
+      }
+      if (expRes.newMoves && expRes.newMoves.length) {
+        await processLearnedMoves(playerMon, expRes.newMoves);
+      }
+      const pendingEvo = global.BattleEngine.getPendingEvolution(playerMon);
+      if (pendingEvo) {
+        setLog(`¡Anda! ¡${playerMon.name} está evolucionando!`);
+        const evoRes = await global.BattleEngine.evolvePokemon(playerMon, pendingEvo.to);
+        if (hooks.onEvolve) await hooks.onEvolve(playerMon);
+        renderBars();
+        setLog(`¡Enhorabuena! ¡${evoRes.prevName} evolucionó a ${evoRes.nextName}!`);
+        await wait(1400);
+        const evoMoves = global.BattleEngine.getNewMovesAtLevel(playerMon.slug, playerMon.level, playerMon.moves);
+        if (evoMoves.length) await processLearnedMoves(playerMon, evoMoves);
       }
       await endBattle("win");
     }

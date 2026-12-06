@@ -88,7 +88,7 @@
     const active3D = [];
 
     const state = {
-      jump: { active: false, who: "player", t: 0, dur: 0.72 },
+      jump: { active: false, who: "player", t: 0, dur: 0.72, missSide: 0 },
       wildTint:   { color: [1, 1, 1], amt: 0, t: 0, dur: 0.78 },
       playerTint: { color: [1, 1, 1], amt: 0, t: 0, dur: 0.78 },
       wildFaint:   { active: false, t: 0, dur: 0.55, done: false },
@@ -112,7 +112,7 @@
         upTex = makeArrowTexture(true, "#ff4d4d");
         downTex = makeArrowTexture(false, "#38bdf8");
         orbTex = makeOrbTexture();
-        ballTex = new THREE.TextureLoader().load("assets/ui/icon-pokeball.png");
+        ballTex = new THREE.TextureLoader().load("assets/ui/icon-pokeball.png?v=2");
         ballTex.magFilter = ballTex.minFilter = THREE.NearestFilter;
         ballTex.generateMipmaps = false;
       }
@@ -135,11 +135,19 @@
       }
     }
 
-    // Rayo formado por 28 partículas energéticas bicolores que viajan en ráfaga + chispas al impactar
-    function spawnParticleBeam3D(fromPos, toPos, colors) {
+    // Rayo formado por 28 partículas energéticas bicolores que viajan en ráfaga (si falla, se desvía ~1 m a un costado)
+    function spawnParticleBeam3D(fromPos, toPos, colors, missSide = 0) {
       if (!ensure3D()) return;
       const start = fromPos.clone().add(new THREE.Vector3(0, 0.35, 0));
       const end = toPos.clone().add(new THREE.Vector3(0, 0.35, 0));
+      if (missSide) {
+        const dx = end.x - start.x, dz = end.z - start.z;
+        const len = Math.hypot(dx, dz) || 1;
+        // Vector perpendicular en el plano XZ -> desviamos ~1.05 m a un costado
+        end.x += (-dz / len) * 1.05 * missSide;
+        end.z += (dx / len) * 1.05 * missSide;
+        end.y += 0.12;
+      }
       const count = 28;
       for (let i = 0; i < count; i++) {
         const colHex = i % 2 === 0 ? colors[0] : colors[1];
@@ -188,7 +196,7 @@
       }
     }
 
-    function spawnParticleBeam2D(who, colors) {
+    function spawnParticleBeam2D(who, colors, missSide = 0) {
       const stage = env.stageEl;
       if (!stage) return;
       const fromEl = who === "player" ? env.allySpriteEl : env.wildSpriteEl;
@@ -199,8 +207,8 @@
       const tr = toEl.getBoundingClientRect();
       const x1 = fr.left + fr.width / 2 - sr.left;
       const y1 = fr.top + fr.height * 0.45 - sr.top;
-      const x2 = tr.left + tr.width / 2 - sr.left;
-      const y2 = tr.top + tr.height * 0.45 - sr.top;
+      const x2 = tr.left + tr.width / 2 - sr.left + (missSide ? missSide * 130 : 0);
+      const y2 = tr.top + tr.height * 0.45 - sr.top + (missSide ? -45 : 0);
 
       const count = 24;
       for (let i = 0; i < count; i++) {
@@ -238,11 +246,13 @@
       }
     }
 
-    function triggerPhysical2D(who) {
+    function triggerPhysical2D(who, missed) {
       const el = who === "player" ? env.allySpriteEl : env.wildSpriteEl;
       if (!el) return;
-      const cls = who === "player" ? "jump-ally" : "jump-wild";
-      el.classList.remove(cls);
+      const cls = missed
+        ? (who === "player" ? "jump-ally-miss" : "jump-wild-miss")
+        : (who === "player" ? "jump-ally" : "jump-wild");
+      el.classList.remove("jump-ally", "jump-wild", "jump-ally-miss", "jump-wild-miss");
       void el.offsetWidth;
       el.classList.add(cls);
       setTimeout(() => el.classList.remove(cls), 740);
@@ -289,7 +299,7 @@
         kind: mode, // "ball-throw" or "ball-return"
         obj: m, mats: [mat], geos: [geo],
         start: fromPos.clone(), end: toPos.clone(),
-        age: 0, life: mode === "ball-throw" ? 0.78 : 0.38,
+        age: 0, life: mode === "ball-throw" ? 1.35 : 0.62,
       });
     }
 
@@ -297,10 +307,10 @@
       const stage = env.stageEl;
       if (!stage) return;
       const el = document.createElement("img");
-      el.src = "assets/ui/icon-pokeball.png";
+      el.src = "assets/ui/icon-pokeball.png?v=2";
       el.className = mode === "ball-throw" ? "vfx-ball-2d throw" : "vfx-ball-2d return";
       stage.appendChild(el);
-      setTimeout(() => el.remove(), mode === "ball-throw" ? 800 : 420);
+      setTimeout(() => el.remove(), mode === "ball-throw" ? 1380 : 650);
     }
 
     // Retirar Pokémon: se vuelve blanco, se encoge y sale la Poké Ball de vuelta al jugador
@@ -308,13 +318,13 @@
       const inAR = env.isInAR();
       const allyGrp = env.getAllyGrp();
       const camPos = env.getCamPos ? env.getCamPos() : null;
-      state.playerRecall = { active: true, t: 0, dur: 0.34, done: false };
+      state.playerRecall = { active: true, t: 0, dur: 0.36, done: false };
       if (!inAR && env.allyImg) {
-        env.allyImg.style.transition = "transform 0.32s ease-in, filter 0.15s";
+        env.allyImg.style.transition = "transform 0.34s ease-in, filter 0.15s";
         env.allyImg.style.filter = "brightness(4) saturate(0)";
         env.allyImg.style.transform = "scale(0.05)";
       }
-      await new Promise((r) => setTimeout(r, 340));
+      await new Promise((r) => setTimeout(r, 360));
       state.playerRecall.done = true;
       if (inAR && allyGrp) {
         const from = allyGrp.position.clone().add(new THREE.Vector3(0, 0.2, 0));
@@ -325,7 +335,7 @@
       } else {
         spawnBall2D("ball-return");
       }
-      await new Promise((r) => setTimeout(r, 390));
+      await new Promise((r) => setTimeout(r, 640));
       if (!inAR && env.allyImg) {
         env.allyImg.style.transition = "";
         env.allyImg.style.opacity = "0";
@@ -346,11 +356,11 @@
       } else {
         spawnBall2D("ball-throw");
       }
-      // Espera vuelo + agitación de la Poké Ball antes de liberar al Pokémon
-      await new Promise((r) => setTimeout(r, 760));
+      // Espera vuelo + agitación extendida de la Poké Ball antes de liberar al Pokémon
+      await new Promise((r) => setTimeout(r, 1300));
       resetSpriteFx("player");
       if (typeof onRelease === "function") onRelease();
-      setTint("player", "#ffffff", 0.75, 0.26);
+      setTint("player", "#ffffff", 0.75, 0.28);
     }
 
     async function playMove({ who, move, hit, damage }) {
@@ -358,10 +368,11 @@
       const inAR = env.isInAR();
       const wildGrp = env.getWildGrp();
       const allyGrp = env.getAllyGrp();
+      const missSide = hit ? 0 : (Math.random() < 0.5 ? 1 : -1);
 
       if (move.cat === "physical") {
-        state.jump = { active: true, who, t: 0, dur: 0.72 };
-        if (!inAR) triggerPhysical2D(who);
+        state.jump = { active: true, who, t: 0, dur: 0.72, missSide };
+        if (!inAR) triggerPhysical2D(who, !hit);
         await new Promise((r) => setTimeout(r, 380));
         if (hit && damage > 0) setTint(foeWho, "#ffffff", 0.65, 0.32);
         await new Promise((r) => setTimeout(r, 380));
@@ -370,14 +381,14 @@
         if (inAR && wildGrp && allyGrp) {
           const fromPos = who === "player" ? allyGrp.position : wildGrp.position;
           const toPos = who === "player" ? wildGrp.position : allyGrp.position;
-          spawnParticleBeam3D(fromPos, toPos, colors);
+          spawnParticleBeam3D(fromPos, toPos, colors, missSide);
         } else {
-          spawnParticleBeam2D(who, colors);
+          spawnParticleBeam2D(who, colors, missSide);
         }
         await new Promise((r) => setTimeout(r, 340));
         if (hit && damage > 0) setTint(foeWho, colors[0], 0.44, 0.78);
         await new Promise((r) => setTimeout(r, 560));
-      } else if (move.statEffect) {
+      } else if (move.statEffect && hit) {
         const isBuff = move.statEffect.delta > 0;
         const targetWho = move.statEffect.target === "self" ? who : foeWho;
         const tintHex = isBuff ? "#ef4444" : "#3b82f6";
@@ -403,8 +414,15 @@
         if (wildGrp && allyGrp) {
           const from = state.jump.who === "player" ? allyGrp.position : wildGrp.position;
           const to = state.jump.who === "player" ? wildGrp.position : allyGrp.position;
-          const dx = (to.x - from.x) * 0.74 * strike;
-          const dz = (to.z - from.z) * 0.74 * strike;
+          let dx = (to.x - from.x) * 0.74 * strike;
+          let dz = (to.z - from.z) * 0.74 * strike;
+          if (state.jump.missSide) {
+            const len = Math.hypot(to.x - from.x, to.z - from.z) || 1;
+            const px = -(to.z - from.z) / len;
+            const pz = (to.x - from.x) / len;
+            dx += px * 0.85 * state.jump.missSide * strike;
+            dz += pz * 0.85 * state.jump.missSide * strike;
+          }
           if (state.jump.who === "player") allyJumpOffset = [dx, arcY, dz];
           else wildJumpOffset = [dx, arcY, dz];
         }

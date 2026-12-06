@@ -8,9 +8,11 @@
 
   const MOVES_URL = "data/moves.json";
   const LEARNSETS_URL = "data/learnsets.json";
+  const EVOLUTIONS_URL = "data/evolutions.json";
 
   let movesDb = null;
   let learnsetsDb = null;
+  let evolutionsDb = null;
   let loadPromise = null;
 
   const PRIORITY_MOVES = new Set([
@@ -47,10 +49,12 @@
     loadPromise = Promise.all([
       fetch(MOVES_URL).then((r) => (r.ok ? r.json() : null)).catch(() => null),
       fetch(LEARNSETS_URL).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-    ]).then(([mJson, lJson]) => {
+      fetch(EVOLUTIONS_URL).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([mJson, lJson, eJson]) => {
       movesDb = (mJson && mJson.moves) || {};
       learnsetsDb = (lJson && lJson.learnsets) || {};
-      return { movesDb, learnsetsDb };
+      evolutionsDb = (eJson && eJson.evolutions) || {};
+      return { movesDb, learnsetsDb, evolutionsDb };
     });
     return loadPromise;
   }
@@ -239,10 +243,60 @@
     return { caught, shakes, catchProb };
   }
 
+  function getNewMovesAtLevel(slug, level, existingMoves) {
+    const key = String(slug || "").toLowerCase();
+    const ls = learnsetsDb && learnsetsDb[key];
+    if (!Array.isArray(ls)) return [];
+    const known = new Set(
+      (existingMoves || []).map((m) => (typeof m === "string" ? normalizeMoveSlug(m) : m.slug))
+    );
+    const result = [];
+    for (const [lv, mvSlug] of ls) {
+      if (lv === level && !known.has(mvSlug)) {
+        known.add(mvSlug);
+        result.push(buildMoveInstance(mvSlug));
+      }
+    }
+    return result;
+  }
+
+  function getPendingEvolution(mon) {
+    if (!mon || !evolutionsDb) return null;
+    const list = evolutionsDb[String(mon.slug || mon.id || "").toLowerCase()];
+    if (!Array.isArray(list) || !list.length) return null;
+    const eligible = list.filter((e) => mon.level >= e.level);
+    return eligible.length ? eligible[0] : null;
+  }
+
+  async function evolvePokemon(mon, targetSlug) {
+    const db = await global.PokemonDB.getPokemon(targetSlug);
+    const prevName = mon.name;
+    const prevMax = mon.maxHp;
+    mon.slug = db.slug;
+    mon.id = db.slug.replace(/-/g, "") === "hooh" ? "hooh" : db.slug;
+    mon.name = db.name;
+    mon.types = db.types || mon.types;
+    mon.baseStats = db.baseStats || mon.baseStats;
+    mon.heightMeters = db.heightMeters || mon.heightMeters;
+    mon.weightKg = db.weightKg || mon.weightKg;
+    const newStats = global.GameState.calcStats(mon.baseStats, mon.level, mon.ivs);
+    mon.stats = newStats;
+    mon.maxHp = newStats.hp;
+    mon.hp = Math.min(mon.maxHp, mon.hp + Math.max(0, newStats.hp - prevMax));
+    const save = global.GameState.loadSave();
+    if (save) {
+      if (!save.pokedex.seen.includes(mon.slug)) save.pokedex.seen.push(mon.slug);
+      if (!save.pokedex.caught.includes(mon.slug)) save.pokedex.caught.push(mon.slug);
+      global.GameState.writeSave(save);
+    }
+    return { prevName, nextName: mon.name, mon };
+  }
+
   function awardExp(playerMon, wildMon) {
     const gain = Math.max(12, Math.floor((64 * wildMon.level) / 5));
     playerMon.exp = (playerMon.exp || playerMon.level ** 3) + gain;
     const leveledUp = [];
+    const newMoves = [];
     while (playerMon.exp >= (playerMon.level + 1) ** 3 && playerMon.level < 100) {
       playerMon.level++;
       playerMon.nextExp = (playerMon.level + 1) ** 3;
@@ -252,8 +306,13 @@
       playerMon.maxHp = newStats.hp;
       playerMon.hp = Math.min(playerMon.maxHp, playerMon.hp + Math.max(1, newStats.hp - prevMax));
       leveledUp.push(playerMon.level);
+      const learned = getNewMovesAtLevel(playerMon.slug, playerMon.level, [
+        ...(playerMon.moves || []),
+        ...newMoves,
+      ]);
+      newMoves.push(...learned);
     }
-    return { gain, leveledUp };
+    return { gain, leveledUp, newMoves };
   }
 
   preload();
@@ -262,6 +321,9 @@
     preload,
     buildMoveInstance,
     getMovesForPokemon,
+    getNewMovesAtLevel,
+    getPendingEvolution,
+    evolvePokemon,
     ensureBattleFields,
     calcDamage,
     executeMove,

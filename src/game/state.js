@@ -155,18 +155,31 @@
     return Math.max(50, Math.min(200, raw));
   }
 
+  function scaledWildLevel(baseLevel, party) {
+    if (!Array.isArray(party) || !party.length) return baseLevel;
+    const levels = party.map((p) => p.level || 5);
+    const avgLv = levels.reduce((a, b) => a + b, 0) / levels.length;
+    const maxLv = Math.max(...levels);
+    const refLv = Math.round(avgLv * 0.7 + maxLv * 0.3);
+    if (refLv <= 5) return baseLevel;
+    const minLv = Math.max(2, refLv - 3);
+    const maxWild = Math.min(100, refLv + 1);
+    return randInt(minLv, maxWild);
+  }
+
   async function rollWildPokemon() {
     const save = loadSave();
     if (!save) return null;
     const enc = global.GameRegions.pickWeightedEncounter(save.regionId);
     if (!enc) return null;
+    const wildLevel = scaledWildLevel(enc.level, save.party);
     const db = await global.PokemonDB.getPokemon(enc.id);
     const moves = global.BattleEngine
-      ? await global.BattleEngine.getMovesForPokemon(db.slug, enc.level)
+      ? await global.BattleEngine.getMovesForPokemon(db.slug, wildLevel)
       : ["Tackle", "Growl"];
     const wild = makePokemonInstance(db, {
       spriteId: enc.id,
-      level: enc.level,
+      level: wildLevel,
       moves,
     });
     if (!save.pokedex.seen.includes(wild.slug)) {
