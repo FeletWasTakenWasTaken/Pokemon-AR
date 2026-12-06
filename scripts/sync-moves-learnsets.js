@@ -15,6 +15,8 @@ const ROOT = path.join(__dirname, "..");
 const MOVES_URL = "https://pokemondb.net/move/all";
 const MOVES_OUT = path.join(ROOT, "data", "moves.json");
 const LEARNSETS_OUT = path.join(ROOT, "data", "learnsets.json");
+const POKEDEX_PATH = path.join(ROOT, "data", "pokedex.json");
+const EVO_PATH = path.join(ROOT, "data", "evolutions.json");
 
 const agent = new https.Agent({ keepAlive: true, maxSockets: 8 });
 
@@ -108,6 +110,11 @@ function parseLevelUpLearnset(html) {
   return [];
 }
 
+function parseCatchRate(html) {
+  const m = html.match(/Catch rate<\/th>\s*<td>\s*(\d+)/i);
+  return m ? Number(m[1]) : null;
+}
+
 function getRegionPokemonSlugs() {
   const ctx = { window: {} };
   ctx.window = ctx;
@@ -123,23 +130,38 @@ function getRegionPokemonSlugs() {
     for (const s of reg.starters) slugs.add(special[s.id] || s.id);
     for (const e of reg.earlyRoutes) slugs.add(special[e.id] || e.id);
   }
+  // Also include evolved stages (up to 2 hops) from data/evolutions.json
+  try {
+    const evoMap = JSON.parse(fs.readFileSync(EVO_PATH, "utf8")).evolutions || {};
+    for (let pass = 0; pass < 2; pass++) {
+      for (const s of [...slugs]) {
+        for (const ev of evoMap[s] || []) slugs.add(ev.to);
+      }
+    }
+  } catch (_) {}
   return [...slugs].sort();
 }
 
 async function main() {
-  console.log("Fetching all moves from pokemondb.net/move/all ...");
-  const movesHtml = await fetchText(MOVES_URL);
-  const moves = parseMovesTable(movesHtml);
-  const moveCount = Object.keys(moves).length;
-  if (moveCount < 200) throw new Error("Failed to parse moves table");
-  fs.mkdirSync(path.dirname(MOVES_OUT), { recursive: true });
-  fs.writeFileSync(MOVES_OUT, JSON.stringify({ source: MOVES_URL, moves }), "utf8");
-  console.log(`Saved ${moveCount} moves to ${MOVES_OUT}`);
+  if (!fs.existsSync(MOVES_OUT) || process.argv.includes("--moves")) {
+    console.log("Fetching all moves from pokemondb.net/move/all ...");
+    const movesHtml = await fetchText(MOVES_URL);
+    const moves = parseMovesTable(movesHtml);
+    const moveCount = Object.keys(moves).length;
+    if (moveCount < 200) throw new Error("Failed to parse moves table");
+    fs.mkdirSync(path.dirname(MOVES_OUT), { recursive: true });
+    fs.writeFileSync(MOVES_OUT, JSON.stringify({ source: MOVES_URL, moves }), "utf8");
+    console.log(`Saved ${moveCount} moves to ${MOVES_OUT}`);
+  }
 
   const slugs = getRegionPokemonSlugs();
-  console.log(`Fetching level-up learnsets for ${slugs.length} region Pokémon ...`);
-  const learnsets = {};
-  let idx = 0, done = 0;
+  const pokedexJson = JSON.parse(fs.readFileSync(POKEDEX_PATH, "utf8"));
+  const existingLs = fs.existsSync(LEARNSETS_OUT)
+    ? JSON.parse(fs.readFileSync(LEARNSETS_OUT, "utf8")).learnsets || {}
+    : {};
+  const learnsets = { ...existingLs };
+  console.log(`Syncing learnsets + catchRate for ${slugs.length} Pokémon (including evolutions) ...`);
+  let idx = 0, done = 0, catchUpdated = 0;
 
   async function worker() {
     while (idx < slugs.length) {
@@ -148,17 +170,22 @@ async function main() {
         const html = await fetchText(`https://pokemondb.net/pokedex/${encodeURIComponent(slug)}`);
         const ls = parseLevelUpLearnset(html);
         if (ls.length) learnsets[slug] = ls;
+        const cr = parseCatchRate(html);
+        if (cr !== null && pokedexJson.pokemon[slug]) {
+          pokedexJson.pokemon[slug].catchRate = cr;
+          catchUpdated++;
+        }
       } catch (e) {
         console.warn(`  warn: ${slug}: ${e.message}`);
       }
       done++;
-      if (done % 10 === 0 || done === slugs.length) {
-        process.stdout.write(`\rLearnsets: ${done}/${slugs.length}   `);
+      if (done % 15 === 0 || done === slugs.length) {
+        process.stdout.write(`\rProgress: ${done}/${slugs.length}   `);
       }
     }
   }
 
-  await Promise.all(Array.from({ length: 6 }, worker));
+  await Promise.all(Array.from({ length: 8 }, worker));
   process.stdout.write("\n");
 
   fs.writeFileSync(
@@ -166,7 +193,8 @@ async function main() {
     JSON.stringify({ source: "https://pokemondb.net/pokedex/", learnsets }),
     "utf8"
   );
-  console.log(`Saved ${Object.keys(learnsets).length} learnsets to ${LEARNSETS_OUT}`);
+  fs.writeFileSync(POKEDEX_PATH, JSON.stringify(pokedexJson), "utf8");
+  console.log(`Saved ${Object.keys(learnsets).length} learnsets & ${catchUpdated} catchRates.`);
 }
 
 main().catch((err) => {

@@ -55,6 +55,7 @@
       shiny,
       gender,
       status: null,
+      catchRate: dbEntry.catchRate || 190,
       heightMeters: dbEntry.heightMeters || 0.7,
       weightKg: dbEntry.weightKg || 15,
       caughtAt: new Date().toISOString(),
@@ -222,6 +223,15 @@
     writeSave(save);
   }
 
+  function depositToBox(partyIndex) {
+    const save = loadSave();
+    if (!save || save.party.length <= 1 || partyIndex < 0 || partyIndex >= save.party.length) return false;
+    const [removed] = save.party.splice(partyIndex, 1);
+    save.box.push(removed);
+    writeSave(save);
+    return true;
+  }
+
   global.GameState = {
     SAVE_KEY,
     loadSave,
@@ -230,6 +240,7 @@
     startNewGame,
     rollWildPokemon,
     addCaughtPokemon,
+    depositToBox,
     healParty,
     addMoney,
     buyItem,

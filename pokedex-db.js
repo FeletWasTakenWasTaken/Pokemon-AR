@@ -21,6 +21,7 @@
   const DEFAULT_HEIGHT_M = 0.7;
   const DEFAULT_WEIGHT_KG = 15;
   const DEFAULT_STATS = [50, 50, 50, 50, 50, 50];
+  const DEFAULT_CATCH_RATE = 190;
 
   // Flying-type Pokémon that walk/stand on the ground in Gen 5 sprites
   const GROUNDED_EXCEPTIONS = new Set([
@@ -416,6 +417,7 @@
       const levitate = Boolean(matchedForm ? matchedForm.levitate : rec.levitate);
       const weightKg = (matchedForm && matchedForm.weight) ?? rec.weight ?? DEFAULT_WEIGHT_KG;
       const baseStats = (matchedForm && matchedForm.stats) || rec.stats || DEFAULT_STATS;
+      const catchRate = rec.catchRate ?? DEFAULT_CATCH_RATE;
       const entry = {
         slug,
         name: matchedForm ? matchedForm.name : rec.name,
@@ -423,6 +425,7 @@
         heightMeters: matchedForm ? matchedForm.height : rec.height,
         weightKg,
         baseStats,
+        catchRate,
         types,
         levitate,
         floatHint: computeFloatHint(slug, form, types, levitate),

@@ -98,9 +98,13 @@
     const mainPartyBtn = document.getElementById("mainPartyBtn");
     const mainBagBtn = document.getElementById("mainBagBtn");
     const mainShopBtn = document.getElementById("mainShopBtn");
+    const mainDexBtn = document.getElementById("mainDexBtn");
+    const mainMuteBtn = document.getElementById("mainMuteBtn");
     const arPartyBtn = document.getElementById("arPartyBtn");
     const arBagBtn = document.getElementById("arBagBtn");
     const arShopBtn = document.getElementById("arShopBtn");
+    const arDexBtn = document.getElementById("arDexBtn");
+    const arMuteBtn = document.getElementById("arMuteBtn");
     const myStarterBtn = document.getElementById("myStarterBtn");
     const newGameBtn = document.getElementById("newGameBtn");
     const arWildBtn = document.getElementById("arWild");
@@ -268,6 +272,75 @@
       menuModal.classList.remove("open");
     }
 
+    function openBagTargetPicker(it) {
+      const save = global.GameState.loadSave();
+      if (!save) return;
+      menuModalTitle.textContent = `Usar ${it.name} · Elegí Pokémon`;
+      menuModalBody.innerHTML = "";
+      const backRow = document.createElement("div");
+      backRow.className = "menu-actions";
+      const backBtn = document.createElement("button");
+      backBtn.type = "button";
+      backBtn.textContent = "← Volver a la Mochila";
+      backBtn.onclick = openBagModal;
+      backRow.appendChild(backBtn);
+      menuModalBody.appendChild(backRow);
+
+      save.party.forEach((mon) => {
+        let canUse = false;
+        let lbl = "";
+        if (it.cat === "revive") {
+          canUse = mon.hp <= 0;
+          lbl = canUse ? "Revivir" : "Sano";
+        } else if (it.cat === "status") {
+          canUse = mon.hp > 0 && Boolean(mon.status);
+          lbl = canUse ? `Curar ${mon.status}` : "Sin estado";
+        } else {
+          canUse = mon.hp > 0 && mon.hp < mon.maxHp;
+          lbl = canUse ? "Curar" : mon.hp <= 0 ? "Debilitado" : "PS al máximo";
+        }
+        const ratio = Math.max(0, Math.min(1, mon.hp / Math.max(1, mon.maxHp)));
+        const col = ratio > 0.5 ? "#22c55e" : ratio > 0.2 ? "#f59e0b" : "#ef4444";
+        const card = document.createElement("div");
+        card.className = "menu-item-card";
+        card.innerHTML = `
+          <img class="item-ico" src="Sprites/${mon.shiny ? "Shiny/" : ""}${mon.id}.gif" alt="${mon.name}" onerror="this.onerror=null;this.src='Sprites/${mon.id}.png'">
+          <div class="menu-item-info">
+            <b>${mon.shiny ? "✨ " : ""}${mon.name} · Nv.${mon.level}${mon.status ? " [" + mon.status + "]" : ""}</b>
+            <small>PS ${mon.hp}/${mon.maxHp}</small>
+            <div class="party-mini-hp"><div style="width:${(ratio * 100).toFixed(0)}%;background:${col}"></div></div>
+          </div>
+          <div class="menu-actions"></div>
+        `;
+        const useBtn = document.createElement("button");
+        useBtn.type = "button";
+        useBtn.className = canUse ? "on" : "";
+        useBtn.disabled = !canUse;
+        useBtn.textContent = lbl;
+        useBtn.onclick = () => {
+          if ((save.bag[it.id] || 0) <= 0) return;
+          save.bag[it.id]--;
+          if (it.cat === "revive") {
+            mon.hp = Math.max(1, Math.floor(mon.maxHp * (it.heal || 0.5)));
+            mon.status = null;
+          } else if (it.cat === "status") {
+            mon.status = null;
+            mon.sleepTurns = 0;
+          } else {
+            mon.hp = Math.min(mon.maxHp, mon.hp + (it.heal || 20));
+          }
+          if (global.BattleSFX) global.BattleSFX.buff();
+          global.GameState.writeSave(save);
+          refreshTrainerBar();
+          if ((save.bag[it.id] || 0) > 0) openBagTargetPicker(it);
+          else openBagModal();
+        };
+        card.querySelector(".menu-actions").appendChild(useBtn);
+        menuModalBody.appendChild(card);
+      });
+      menuModal.classList.add("open");
+    }
+
     function openBagModal() {
       const save = global.GameState.loadSave();
       if (!save) return;
@@ -288,27 +361,12 @@
           </div>
           <div class="menu-actions"></div>
         `;
-        if (it.cat === "heal" || it.cat === "revive") {
+        if (it.cat === "heal" || it.cat === "revive" || it.cat === "status") {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "on";
           btn.textContent = "Usar";
-          btn.onclick = () => {
-            if (it.cat === "revive") {
-              const fainted = save.party.find((p) => p.hp <= 0);
-              if (!fainted) return alert("No tenés Pokémon debilitados.");
-              save.bag[it.id]--;
-              fainted.hp = Math.max(1, Math.floor(fainted.maxHp * (it.heal || 0.5)));
-            } else {
-              const injured = save.party.find((p) => p.hp > 0 && p.hp < p.maxHp);
-              if (!injured) return alert("Todos tus Pokémon tienen los PS al máximo.");
-              save.bag[it.id]--;
-              injured.hp = Math.min(injured.maxHp, injured.hp + (it.heal || 20));
-            }
-            global.GameState.writeSave(save);
-            refreshTrainerBar();
-            openBagModal();
-          };
+          btn.onclick = () => openBagTargetPicker(it);
           card.querySelector(".menu-actions").appendChild(btn);
         }
         menuModalBody.appendChild(card);
@@ -384,7 +442,7 @@
         card.innerHTML = `
           <img class="item-ico" src="Sprites/${mon.shiny ? "Shiny/" : ""}${mon.id}.gif" alt="${mon.name}" onerror="this.onerror=null;this.src='Sprites/${mon.id}.png'">
           <div class="menu-item-info">
-            <b>${mon.shiny ? "✨ " : ""}${mon.name} · Nv.${mon.level}${idx === 0 ? " (Líder)" : ""}</b>
+            <b>${mon.shiny ? "✨ " : ""}${mon.name} · Nv.${mon.level}${idx === 0 ? " (Líder)" : ""}${mon.status ? " [" + mon.status + "]" : ""}</b>
             <small>PS ${mon.hp}/${mon.maxHp} · ${moveNames || "Tackle"}</small>
             <div class="party-mini-hp"><div style="width:${(ratio * 100).toFixed(0)}%;background:${col}"></div></div>
           </div>
@@ -404,6 +462,23 @@
             hooks.showPokemon(picked.id, picked.shiny, { silent: true });
           };
           acts.appendChild(leadBtn);
+        }
+        if (save.party.length > 1) {
+          const boxBtn = document.createElement("button");
+          boxBtn.type = "button";
+          boxBtn.textContent = "A la PC";
+          boxBtn.onclick = () => {
+            const ok = global.GameState.depositToBox(idx);
+            if (ok) {
+              refreshTrainerBar();
+              openPartyModal();
+              const updated = global.GameState.loadSave();
+              if (updated && updated.party[0]) {
+                hooks.showPokemon(updated.party[0].id, updated.party[0].shiny, { silent: true });
+              }
+            }
+          };
+          acts.appendChild(boxBtn);
         }
         menuModalBody.appendChild(card);
       });
@@ -444,13 +519,79 @@
       menuModal.classList.add("open");
     }
 
+    async function openPokedexModal() {
+      const save = global.GameState.loadSave();
+      if (!save) return;
+      const seen = Array.from(new Set([...(save.pokedex.seen || []), ...(save.pokedex.caught || [])]));
+      const caughtSet = new Set(save.pokedex.caught || []);
+      const shinySet = new Set(save.pokedex.shinies || []);
+      menuModalTitle.textContent = `Pokédex · Vistos ${seen.length} · Atrapados ${caughtSet.size}`;
+      menuModalBody.innerHTML = "";
+
+      const summary = document.createElement("div");
+      summary.style.cssText = "font-size:11px;color:var(--mut);padding:2px 4px 6px;display:flex;gap:12px;flex-wrap:wrap";
+      summary.innerHTML = `<span>👁️ Vistos: <b style="color:var(--txt)">${seen.length}</b></span><span>⚪ Atrapados: <b style="color:var(--txt)">${caughtSet.size}</b></span><span>✨ Shinies: <b style="color:#facc15">${shinySet.size}</b></span>`;
+      menuModalBody.appendChild(summary);
+
+      if (!seen.length) {
+        const empty = document.createElement("div");
+        empty.style.cssText = "color:var(--mut);font-size:12px;padding:10px";
+        empty.textContent = "Todavía no registraste Pokémon. ¡Buscá salvajes!";
+        menuModalBody.appendChild(empty);
+      } else {
+        const grid = document.createElement("div");
+        grid.className = "dex-grid";
+        for (const slug of seen) {
+          const isCaught = caughtSet.has(slug);
+          const isShiny = shinySet.has(slug);
+          const id = slug.replace(/-/g, "") === "hooh" ? "hooh" : slug;
+          const niceName = slug.replace(/(^|-)([a-z])/g, (_, a, b) => a + b.toUpperCase());
+          const card = document.createElement("div");
+          card.className = "dex-card" + (isCaught ? " caught" : " seen-only");
+          card.innerHTML = `
+            <div class="dex-badges">
+              ${isCaught ? '<img class="px-ico" src="assets/ui/icon-pokeball.png?v=2" alt="Atrapado">' : ""}
+              ${isShiny ? '<span title="Shiny">✨</span>' : ""}
+            </div>
+            <img class="dex-spr" src="Sprites/${isShiny ? "Shiny/" : ""}${id}.gif" alt="${niceName}" onerror="this.onerror=null;this.src='Sprites/${id}.png'">
+            <div class="dex-name">${niceName}</div>
+            <div class="dex-meta" data-dex="${slug}">…</div>
+          `;
+          grid.appendChild(card);
+          if (global.PokemonDB) {
+            global.PokemonDB.getPokemon(slug).then((db) => {
+              const el = grid.querySelector(`[data-dex="${slug}"]`);
+              if (el && db) {
+                el.textContent = `${db.heightMeters.toFixed(1)}m · ${db.weightKg}kg`;
+              }
+            });
+          }
+        }
+        menuModalBody.appendChild(grid);
+      }
+      menuModal.classList.add("open");
+    }
+
+    function toggleMute() {
+      if (!global.BattleSFX) return;
+      const next = !global.BattleSFX.isMuted();
+      global.BattleSFX.setMuted(next);
+      const txt = next ? "🔇" : "🔊";
+      if (mainMuteBtn) mainMuteBtn.textContent = txt;
+      if (arMuteBtn) arMuteBtn.textContent = txt;
+    }
+
     if (closeMenuModalBtn) closeMenuModalBtn.onclick = closeMenuModal;
     if (mainBagBtn) mainBagBtn.onclick = openBagModal;
     if (mainShopBtn) mainShopBtn.onclick = openShopModal;
     if (mainPartyBtn) mainPartyBtn.onclick = openPartyModal;
+    if (mainDexBtn) mainDexBtn.onclick = openPokedexModal;
+    if (mainMuteBtn) mainMuteBtn.onclick = toggleMute;
     if (arBagBtn) arBagBtn.onclick = openBagModal;
     if (arShopBtn) arShopBtn.onclick = openShopModal;
     if (arPartyBtn) arPartyBtn.onclick = openPartyModal;
+    if (arDexBtn) arDexBtn.onclick = openPokedexModal;
+    if (arMuteBtn) arMuteBtn.onclick = toggleMute;
 
     wildBtn.onclick = triggerWildEncounter;
     if (arWildBtn) arWildBtn.onclick = triggerWildEncounter;

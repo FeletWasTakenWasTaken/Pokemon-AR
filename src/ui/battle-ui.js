@@ -38,10 +38,12 @@
     const foeName = document.getElementById("foeName");
     const foeLv = document.getElementById("foeLv");
     const foeHpBar = document.getElementById("foeHpBar");
+    const foeStatus = document.getElementById("foeStatus");
 
     const allyName = document.getElementById("allyName");
     const allyLv = document.getElementById("allyLv");
     const allyHpBar = document.getElementById("allyHpBar");
+    const allyStatus = document.getElementById("allyStatus");
     const allyHpCur = document.getElementById("allyHpCur");
     const allyHpMax = document.getElementById("allyHpMax");
     const allyExpBar = document.getElementById("allyExpBar");
@@ -65,6 +67,19 @@
       logEl.textContent = text;
     }
 
+    function renderStatusBadge(el, st) {
+      if (!el) return;
+      if (st) {
+        el.textContent = st;
+        el.className = "status-badge st-" + st.toLowerCase();
+        el.hidden = false;
+      } else {
+        el.textContent = "";
+        el.className = "status-badge";
+        el.hidden = true;
+      }
+    }
+
     function renderBars() {
       if (!playerMon || !wildMon) return;
       foeName.innerHTML = `${wildMon.shiny ? "✨ " : ""}${wildMon.name} ${genderHtml(wildMon.gender)}`;
@@ -72,12 +87,14 @@
       const fRatio = Math.max(0, Math.min(1, wildMon.hp / Math.max(1, wildMon.maxHp)));
       foeHpBar.style.width = (fRatio * 100).toFixed(1) + "%";
       foeHpBar.style.background = hpColor(fRatio);
+      renderStatusBadge(foeStatus, wildMon.status);
 
       allyName.innerHTML = `${playerMon.shiny ? "✨ " : ""}${playerMon.name} ${genderHtml(playerMon.gender)}`;
       allyLv.textContent = String(playerMon.level);
       const aRatio = Math.max(0, Math.min(1, playerMon.hp / Math.max(1, playerMon.maxHp)));
       allyHpBar.style.width = (aRatio * 100).toFixed(1) + "%";
       allyHpBar.style.background = hpColor(aRatio);
+      renderStatusBadge(allyStatus, playerMon.status);
       allyHpCur.textContent = String(playerMon.hp);
       allyHpMax.textContent = String(playerMon.maxHp);
 
@@ -166,7 +183,10 @@
       const save = global.GameState.loadSave();
       bagGrid.innerHTML = "";
       const usable = (global.GameItems ? global.GameItems.ITEMS : []).filter(
-        (it) => (it.cat === "ball" || it.cat === "heal") && save && (save.bag[it.id] || 0) > 0
+        (it) =>
+          (it.cat === "ball" || it.cat === "heal" || it.cat === "revive" || it.cat === "status") &&
+          save &&
+          (save.bag[it.id] || 0) > 0
       );
       if (!usable.length) {
         const empty = document.createElement("div");
@@ -181,7 +201,7 @@
           btn.className = it.cat === "ball" ? "on" : "";
           btn.innerHTML = `<img class="px-ico" src="${it.icon}" alt="">${it.name} (${qty})`;
           btn.addEventListener("beforexrselect", (e) => e.preventDefault());
-          btn.onclick = () => (it.cat === "ball" ? onThrowBall(it.id) : onUsePotion(it.id));
+          btn.onclick = () => (it.cat === "ball" ? onThrowBall(it.id) : showItemTargetMenu(it));
           bagGrid.appendChild(btn);
         }
       }
@@ -189,6 +209,46 @@
       movesMenu.hidden = true;
       partyMenu.hidden = true;
       bagMenu.hidden = false;
+    }
+
+    function showItemTargetMenu(item) {
+      forcedSwitch = false;
+      if (btnBackParty) btnBackParty.style.visibility = "visible";
+      const save = global.GameState.loadSave();
+      partyGrid.innerHTML = "";
+      setLog(`¿En qué Pokémon querés usar ${item.name}?`);
+      if (save && save.party) {
+        for (const mon of save.party) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "move-btn";
+          let canUse = false;
+          let hint = "";
+          if (item.cat === "revive") {
+            canUse = mon.hp <= 0;
+            hint = canUse ? "Revivir" : "Sano";
+          } else if (item.cat === "status") {
+            canUse = mon.hp > 0 && Boolean(mon.status);
+            hint = canUse ? `Curar ${mon.status}` : "Sin estado";
+          } else {
+            canUse = mon.hp > 0 && mon.hp < mon.maxHp;
+            hint = canUse ? "Curar PS" : mon.hp <= 0 ? "Debilitado" : "PS llenos";
+          }
+          btn.disabled = !canUse;
+          btn.style.setProperty("--mv-col", canUse ? "#22c55e" : "#64748b");
+          btn.innerHTML = `
+            <div class="mv-top"><b>${mon.shiny ? "✨ " : ""}${mon.name}${mon.status ? " [" + mon.status + "]" : ""}</b><span>Nv.${mon.level}</span></div>
+            <div class="mv-sub"><span>PS ${mon.hp}/${mon.maxHp}</span><span>${hint}</span></div>
+          `;
+          btn.addEventListener("beforexrselect", (e) => e.preventDefault());
+          btn.onclick = () => onUseItemOnTarget(item, mon);
+          partyGrid.appendChild(btn);
+        }
+      }
+      mainMenu.hidden = true;
+      movesMenu.hidden = true;
+      bagMenu.hidden = true;
+      partyMenu.hidden = false;
     }
 
     function showPartyMenu(isForced = false) {
@@ -280,6 +340,16 @@
     }
 
     async function playAttackSequence(who, attacker, defender, move) {
+      if (global.BattleEngine.canActWithStatus) {
+        const chk = global.BattleEngine.canActWithStatus(attacker);
+        for (const line of chk.logs) {
+          renderBars();
+          setLog(line);
+          await wait(700);
+        }
+        if (!chk.canAct) return;
+      }
+
       const res = global.BattleEngine.executeMove(attacker, defender, move);
       if (hooks.onMoveFx) {
         await hooks.onMoveFx({ who, move, hit: res.hit, damage: res.damage, eff: res.eff });
@@ -296,6 +366,28 @@
       }
     }
 
+    async function applyEndOfTurnEffects() {
+      if (!active || !global.BattleEngine.applyEndOfTurnStatus) return false;
+      for (const [who, mon] of [["player", playerMon], ["wild", wildMon]]) {
+        if (!active || !mon || mon.hp <= 0) continue;
+        const stRes = global.BattleEngine.applyEndOfTurnStatus(mon);
+        if (stRes.damage > 0) {
+          if (global.BattleSFX) global.BattleSFX.weakHit();
+          renderBars();
+          for (const line of stRes.logs) {
+            setLog(line);
+            await wait(700);
+          }
+          if (mon.hp <= 0) {
+            if (who === "wild") await handleWildFainted();
+            else await handlePlayerFainted();
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
     async function handleWildFainted() {
       setLog(`¡${wildMon.name} salvaje se debilitó!`);
       if (hooks.onFaint) await hooks.onFaint("wild");
@@ -308,6 +400,7 @@
       setLog(`¡${playerMon.name} ganó ${expRes.gain} EXP y ${global.GameItems.formatMoney(reward)}!`);
       await wait(950);
       for (const lv of expRes.leveledUp) {
+        if (global.BattleSFX) global.BattleSFX.levelUp();
         setLog(`¡${playerMon.name} subió al nivel ${lv}!`);
         await wait(850);
       }
@@ -316,6 +409,7 @@
       }
       const pendingEvo = global.BattleEngine.getPendingEvolution(playerMon);
       if (pendingEvo) {
+        if (global.BattleSFX) global.BattleSFX.evolve();
         setLog(`¡Anda! ¡${playerMon.name} está evolucionando!`);
         const evoRes = await global.BattleEngine.evolvePokemon(playerMon, pendingEvo.to);
         if (hooks.onEvolve) await hooks.onEvolve(playerMon);
@@ -361,7 +455,9 @@
       await playAttackSequence("wild", wildMon, playerMon, wMove);
       if (playerMon.hp <= 0) {
         await handlePlayerFainted();
+        return;
       }
+      await applyEndOfTurnEffects();
     }
 
     async function onPlayerMove(pMove) {
@@ -403,6 +499,8 @@
         }
       }
 
+      if (await applyEndOfTurnEffects()) return;
+
       global.GameState.writeSave(global.GameState.loadSave());
       setLog(`¿Qué debería hacer ${playerMon.name}?`);
       setBusy(false);
@@ -423,13 +521,22 @@
       renderBars();
 
       setLog(`¡Lanzaste una ${item.name} a ${wildMon.name}!`);
-      if (hooks.onHit) hooks.onHit("wild");
-      await wait(750);
-
       const res = global.BattleEngine.tryCatch(wildMon, item.id);
-      for (let i = 1; i <= res.shakes; i++) {
-        setLog(`${"● ".repeat(i)}La ${item.name} se movió…`);
-        await wait(620);
+
+      if (hooks.onWildCapture) {
+        await hooks.onWildCapture({
+          ballId: item.id,
+          shakes: res.shakes,
+          caught: res.caught,
+          onShake: (i) => setLog(`${"● ".repeat(i)}La ${item.name} se movió…`),
+        });
+      } else {
+        if (hooks.onHit) hooks.onHit("wild");
+        await wait(750);
+        for (let i = 1; i <= res.shakes; i++) {
+          setLog(`${"● ".repeat(i)}La ${item.name} se movió…`);
+          await wait(620);
+        }
       }
 
       if (res.caught) {
@@ -454,27 +561,36 @@
       }
     }
 
-    async function onUsePotion(itemId = "potion") {
-      if (busy || !active) return;
+    async function onUseItemOnTarget(item, targetMon) {
+      if (busy || !active || !item || !targetMon) return;
       const save = global.GameState.loadSave();
-      const item = global.GameItems.getItem(itemId) || { id: "potion", name: "Poción", heal: 20 };
       if (!save || (save.bag[item.id] || 0) <= 0) {
         setLog(`¡No te quedan ${item.name}s!`);
-        return;
-      }
-      if (playerMon.hp >= playerMon.maxHp) {
-        setLog(`${playerMon.name} ya tiene todos sus PS.`);
         return;
       }
       setBusy(true);
       showMainMenu();
       save.bag[item.id]--;
-      const heal = Math.min(item.heal || 20, playerMon.maxHp - playerMon.hp);
-      playerMon.hp += heal;
+      let msg = "";
+      if (item.cat === "revive") {
+        const restored = Math.max(1, Math.floor(targetMon.maxHp * (item.heal || 0.5)));
+        targetMon.hp = restored;
+        targetMon.status = null;
+        msg = `¡Usaste ${item.name}! ¡${targetMon.name} volvió al combate con ${restored} PS!`;
+      } else if (item.cat === "status") {
+        targetMon.status = null;
+        targetMon.sleepTurns = 0;
+        msg = `¡Usaste ${item.name}! ¡${targetMon.name} se curó de su estado!`;
+      } else {
+        const heal = Math.min(item.heal || 20, targetMon.maxHp - targetMon.hp);
+        targetMon.hp += heal;
+        msg = `Usaste ${item.name}. ¡${targetMon.name} recuperó ${heal} PS!`;
+      }
+      if (global.BattleSFX) global.BattleSFX.buff();
       global.GameState.writeSave(save);
       renderBars();
-      setLog(`Usaste ${item.name}. ¡${playerMon.name} recuperó ${heal} PS!`);
-      await wait(750);
+      setLog(msg);
+      await wait(800);
       await runWildTurn();
       if (active) {
         setLog(`¿Qué debería hacer ${playerMon.name}?`);

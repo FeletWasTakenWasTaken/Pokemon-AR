@@ -25,6 +25,33 @@
     "absorb", "mega-drain", "giga-drain", "leech-life", "drain-punch", "draining-kiss", "horn-leech",
   ]);
 
+  const PRIMARY_STATUS_MOVES = {
+    "thunder-wave": "PAR", "stun-spore": "PAR", "glare": "PAR",
+    "sleep-powder": "SLP", "hypnosis": "SLP", "sing": "SLP", "yawn": "SLP",
+    "spore": "SLP", "grass-whistle": "SLP", "lovely-kiss": "SLP",
+    "poison-powder": "PSN", "poison-gas": "PSN", "toxic": "PSN",
+    "will-o-wisp": "BRN",
+  };
+
+  const HIGH_STATUS_CHANCE_30 = new Set([
+    "body-slam", "spark", "lick", "discharge", "bounce", "force-palm", "dragon-breath",
+    "scald", "lava-plume", "poison-sting", "sludge", "sludge-bomb", "poison-fang", "smog", "gunk-shot",
+  ]);
+
+  function inferStatusEffect(slug, cat, effectText) {
+    if (PRIMARY_STATUS_MOVES[slug]) {
+      return { status: PRIMARY_STATUS_MOVES[slug], chance: 100 };
+    }
+    if (slug === "nuzzle") return { status: "PAR", chance: 100 };
+    const e = String(effectText || "").toLowerCase();
+    const ch = cat === "status" ? 100 : (HIGH_STATUS_CHANCE_30.has(slug) ? 30 : 10);
+    if (e.includes("paralyze")) return { status: "PAR", chance: ch };
+    if (e.includes("burn")) return { status: "BRN", chance: ch };
+    if (e.includes("poison")) return { status: "PSN", chance: ch };
+    if (e.includes("sleep")) return { status: "SLP", chance: cat === "status" ? 100 : 10 };
+    return null;
+  }
+
   function inferStatEffect(slug, effectText) {
     const e = String(effectText || "").toLowerCase();
     if (slug === "growl" || slug === "play-nice" || slug === "charm") return { target: "foe", stat: "atk", delta: -1 };
@@ -90,6 +117,7 @@
       priority: PRIORITY_MOVES.has(slug) ? 1 : 0,
       drain: DRAIN_MOVES.has(slug) ? 0.5 : 0,
       statEffect: rec.cat === "status" ? inferStatEffect(slug, rec.effect) : null,
+      statusEffect: inferStatusEffect(slug, rec.cat, rec.effect),
       effect: rec.effect || "",
     };
   }
@@ -149,7 +177,8 @@
     const atkStage = (attacker.stages && attacker.stages[atkKey]) || 0;
     const defStage = (defender.stages && defender.stages[defKey]) || 0;
 
-    const effAtk = attacker.stats[atkKey] * stageMultiplier(crit ? Math.max(0, atkStage) : atkStage);
+    let effAtk = attacker.stats[atkKey] * stageMultiplier(crit ? Math.max(0, atkStage) : atkStage);
+    if (isPhys && attacker.status === "BRN") effAtk *= 0.5;
     const effDef = Math.max(1, defender.stats[defKey] * stageMultiplier(crit ? Math.min(0, defStage) : defStage));
 
     const lvFactor = Math.floor((2 * attacker.level) / 5) + 2;
@@ -165,6 +194,52 @@
   }
 
   const STAT_LABELS = { atk: "Ataque", def: "Defensa", spa: "At. Esp.", spd: "Def. Esp.", spe: "Velocidad" };
+  const STATUS_NAMES = { PAR: "paralizado", BRN: "quemado", PSN: "envenenado", SLP: "dormido" };
+
+  function applyStatus(target, status) {
+    if (!target || target.hp <= 0 || !status) return { applied: false, log: null };
+    if (target.status) return { applied: false, log: null };
+    const types = Array.isArray(target.types) ? target.types : [];
+    if (status === "PAR" && types.includes("electric")) return { applied: false, log: `No afecta a ${target.name}…` };
+    if (status === "BRN" && types.includes("fire")) return { applied: false, log: `No afecta a ${target.name}…` };
+    if (status === "PSN" && (types.includes("poison") || types.includes("steel"))) {
+      return { applied: false, log: `No afecta a ${target.name}…` };
+    }
+    target.status = status;
+    if (status === "SLP") target.sleepTurns = 1 + Math.floor(Math.random() * 3);
+    return { applied: true, log: `¡${target.name} quedó ${STATUS_NAMES[status] || status}!` };
+  }
+
+  function canActWithStatus(mon) {
+    if (!mon || !mon.status) return { canAct: true, logs: [] };
+    if (mon.status === "SLP") {
+      mon.sleepTurns = (mon.sleepTurns || 1) - 1;
+      if (mon.sleepTurns <= 0) {
+        mon.status = null;
+        return { canAct: true, logs: [`¡${mon.name} se despertó!`] };
+      }
+      return { canAct: false, logs: [`¡${mon.name} está dormido como un tronco!`] };
+    }
+    if (mon.status === "PAR") {
+      if (Math.random() < 0.25) {
+        return { canAct: false, logs: [`¡${mon.name} está paralizado y no se puede mover!`] };
+      }
+    }
+    return { canAct: true, logs: [] };
+  }
+
+  function applyEndOfTurnStatus(mon) {
+    if (!mon || mon.hp <= 0 || !mon.status) return { damage: 0, logs: [] };
+    if (mon.status === "BRN" || mon.status === "PSN") {
+      const dmg = Math.max(1, Math.floor(mon.maxHp / 8));
+      mon.hp = Math.max(0, mon.hp - dmg);
+      const msg = mon.status === "BRN"
+        ? `¡${mon.name} se resiente de la quemadura!`
+        : `¡El veneno resta PS a ${mon.name}!`;
+      return { damage: dmg, logs: [msg] };
+    }
+    return { damage: 0, logs: [] };
+  }
 
   function executeMove(attacker, defender, move) {
     ensureBattleFields(attacker);
@@ -178,6 +253,21 @@
     }
 
     if (move.cat === "status") {
+      let didSomething = false;
+      if (move.statusEffect) {
+        // Thunder Wave no afecta a tipo Tierra
+        if (move.slug === "thunder-wave" && Array.isArray(defender.types) && defender.types.includes("ground")) {
+          logs.push(`No afecta a ${defender.name}…`);
+          return { hit: true, damage: 0, eff: 0, crit: false, logs };
+        }
+        if (defender.status) {
+          logs.push(`¡Pero falló!`);
+        } else {
+          const st = applyStatus(defender, move.statusEffect.status);
+          if (st.log) logs.push(st.log);
+        }
+        didSomething = true;
+      }
       if (move.statEffect) {
         const { target, stat, delta } = move.statEffect;
         const tMon = target === "self" ? attacker : defender;
@@ -189,7 +279,9 @@
         } else {
           logs.push(`¡${delta > 0 ? "Subió" : "Bajó"} ${STAT_LABELS[stat]} de ${tMon.name}!`);
         }
-      } else {
+        didSomething = true;
+      }
+      if (!didSomething) {
         logs.push(`No tuvo efecto notable por ahora.`);
       }
       return { hit: true, damage: 0, eff: 1, crit: false, logs };
@@ -214,12 +306,20 @@
       logs.push(`¡${attacker.name} absorbió ${heal} PS!`);
     }
 
+    // Efecto secundario de estado alterado (10% o 30%)
+    if (defender.hp > 0 && move.statusEffect && Math.random() * 100 < move.statusEffect.chance) {
+      const st = applyStatus(defender, move.statusEffect.status);
+      if (st.applied && st.log) logs.push(st.log);
+    }
+
     return { hit: true, damage: dealt, eff: res.eff, crit: res.crit, logs };
   }
 
   function effectiveSpeed(mon) {
     const stage = (mon.stages && mon.stages.spe) || 0;
-    return mon.stats.spe * stageMultiplier(stage);
+    let spe = mon.stats.spe * stageMultiplier(stage);
+    if (mon.status === "PAR") spe *= 0.5;
+    return spe;
   }
 
   function playerGoesFirst(player, playerMove, wild, wildMove) {
@@ -233,14 +333,25 @@
   }
 
   function tryCatch(wild, ballKey) {
-    const ballMult = ballKey === "ultraball" ? 2 : ballKey === "greatball" ? 1.5 : 1;
-    // Fórmula inspirada en Gen 5: cuanto menos HP tenga, mayor probabilidad de captura
-    const hpFactor = (3 * wild.maxHp - 2 * wild.hp) / (3 * wild.maxHp);
-    const baseRate = 0.55; // Tasa base amigable para rutas iniciales
-    const catchProb = Math.min(0.95, Math.max(0.08, hpFactor * baseRate * ballMult));
-    const caught = Math.random() < catchProb;
-    const shakes = caught ? 3 : Math.min(2, Math.max(1, Math.floor(Math.random() * 3)));
-    return { caught, shakes, catchProb };
+    const ballMult = ballKey === "ultraball" ? 2.0 : ballKey === "greatball" ? 1.5 : 1.0;
+    const statusMult = wild.status === "SLP" ? 2.0 : (wild.status === "PAR" || wild.status === "BRN" || wild.status === "PSN") ? 1.5 : 1.0;
+    const speciesRate = Math.max(3, Math.min(255, Number(wild.catchRate) || 190));
+    const maxHp = Math.max(1, wild.maxHp || 1);
+    const hp = Math.max(1, wild.hp || 1);
+    // Fórmula oficial de los juegos principales (Gen 5): a = ((3*maxHP - 2*HP) / (3*maxHP)) * catchRate * ballMult * statusMult
+    const a = ((3 * maxHp - 2 * hp) / (3 * maxHp)) * speciesRate * ballMult * statusMult;
+    if (a >= 255) {
+      return { caught: true, shakes: 3, catchProb: 1 };
+    }
+    const shakeProb = Math.min(0.999, Math.pow(a / 255, 0.25));
+    const catchProb = Math.pow(shakeProb, 4);
+    let shakes = 0;
+    for (let i = 0; i < 4; i++) {
+      if (Math.random() < shakeProb) shakes++;
+      else break;
+    }
+    const caught = shakes >= 4;
+    return { caught, shakes: caught ? 3 : Math.min(3, Math.max(1, shakes)), catchProb };
   }
 
   function getNewMovesAtLevel(slug, level, existingMoves) {
@@ -325,6 +436,9 @@
     getPendingEvolution,
     evolvePokemon,
     ensureBattleFields,
+    applyStatus,
+    canActWithStatus,
+    applyEndOfTurnStatus,
     calcDamage,
     executeMove,
     playerGoesFirst,
