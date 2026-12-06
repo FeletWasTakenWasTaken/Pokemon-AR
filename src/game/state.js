@@ -144,11 +144,21 @@
     const save = loadSave();
     const item = global.GameItems && global.GameItems.getItem(itemId);
     if (!save || !item) return { ok: false, reason: "invalid" };
+    if (item.unique && (save.bag[item.id] || 0) >= 1) return { ok: false, reason: "owned" };
     if ((save.money || 0) < item.price) return { ok: false, reason: "funds" };
     save.money -= item.price;
     save.bag[item.id] = (save.bag[item.id] || 0) + 1;
+    if (item.id === "expshare") save.expShareOn = true;
     writeSave(save);
     return { ok: true, money: save.money, qty: save.bag[item.id] };
+  }
+
+  function toggleExpShare() {
+    const save = loadSave();
+    if (!save || (save.bag.expshare || 0) <= 0) return false;
+    save.expShareOn = !save.expShareOn;
+    writeSave(save);
+    return Boolean(save.expShareOn);
   }
 
   function wildMoneyReward(wildLevel) {
@@ -244,6 +254,7 @@
     healParty,
     addMoney,
     buyItem,
+    toggleExpShare,
     wildMoneyReward,
     makePokemonInstance,
     calcStats,

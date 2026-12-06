@@ -405,8 +405,9 @@
     return { prevName, nextName: mon.name, mon };
   }
 
-  function awardExp(playerMon, wildMon) {
-    const gain = Math.max(12, Math.floor((64 * wildMon.level) / 5));
+  function awardExp(playerMon, wildMon, multiplier = 1) {
+    const baseGain = Math.max(12, Math.floor((64 * wildMon.level) / 5));
+    const gain = Math.max(1, Math.floor(baseGain * (Number.isFinite(multiplier) ? multiplier : 1)));
     playerMon.exp = (playerMon.exp || playerMon.level ** 3) + gain;
     const leveledUp = [];
     const newMoves = [];

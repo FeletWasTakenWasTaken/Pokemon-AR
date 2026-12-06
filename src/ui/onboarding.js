@@ -356,12 +356,22 @@
         card.innerHTML = `
           <img class="item-ico" src="${it.icon}" alt="${it.name}">
           <div class="menu-item-info">
-            <b>${it.name} ×${qty}</b>
+            <b>${it.name}${it.unique ? "" : " ×" + qty}${it.id === "expshare" ? (save.expShareOn ? " · 🟢 Encendido" : " · ⚫ Apagado") : ""}</b>
             <small>${it.desc}</small>
           </div>
           <div class="menu-actions"></div>
         `;
-        if (it.cat === "heal" || it.cat === "revive" || it.cat === "status") {
+        if (it.id === "expshare") {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = save.expShareOn ? "on" : "";
+          btn.textContent = save.expShareOn ? "Apagar" : "Encender";
+          btn.onclick = () => {
+            global.GameState.toggleExpShare();
+            openBagModal();
+          };
+          card.querySelector(".menu-actions").appendChild(btn);
+        } else if (it.cat === "heal" || it.cat === "revive" || it.cat === "status") {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "on";
@@ -384,14 +394,15 @@
       menuModalBody.innerHTML = "";
       for (const it of global.GameItems.ITEMS) {
         const owned = save.bag[it.id] || 0;
-        const canAfford = (save.money || 0) >= it.price;
+        const alreadyOwned = Boolean(it.unique && owned >= 1);
+        const canAfford = !alreadyOwned && (save.money || 0) >= it.price;
         const card = document.createElement("div");
         card.className = "menu-item-card";
         card.innerHTML = `
           <img class="item-ico" src="${it.icon}" alt="${it.name}">
           <div class="menu-item-info">
             <b>${it.name} · ${global.GameItems.formatMoney(it.price)}</b>
-            <small>${it.desc} (Tienes: ${owned})</small>
+            <small>${it.desc} ${alreadyOwned ? "(Ya lo tenés)" : `(Tienes: ${owned})`}</small>
           </div>
           <div class="menu-actions"></div>
         `;
@@ -399,7 +410,7 @@
         buyBtn.type = "button";
         buyBtn.className = canAfford ? "on" : "";
         buyBtn.disabled = !canAfford;
-        buyBtn.textContent = "Comprar";
+        buyBtn.textContent = alreadyOwned ? "Comprado" : "Comprar";
         buyBtn.onclick = () => {
           const res = global.GameState.buyItem(it.id);
           if (res.ok) {

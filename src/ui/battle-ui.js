@@ -62,6 +62,7 @@
     let playerMon = null;
     let wildMon = null;
     let aiTier = "wild";
+    let participants = new Set();
 
     function setLog(text) {
       logEl.textContent = text;
@@ -291,6 +292,7 @@
       }
 
       playerMon = nextMon;
+      participants.add(playerMon.uid);
       if (!playerMon.moves || !playerMon.moves.length || typeof playerMon.moves[0] === "string") {
         playerMon.moves = await global.BattleEngine.getMovesForPokemon(playerMon.slug, playerMon.level, playerMon.moves);
       }
@@ -392,32 +394,87 @@
       setLog(`¡${wildMon.name} salvaje se debilitó!`);
       if (hooks.onFaint) await hooks.onFaint("wild");
       else await wait(800);
-      const expRes = global.BattleEngine.awardExp(playerMon, wildMon);
+
+      const save = global.GameState.loadSave();
       const reward = global.GameState.wildMoneyReward(wildMon.level);
       global.GameState.addMoney(reward);
-      global.GameState.writeSave(global.GameState.loadSave());
+
+      const party = (save && save.party) || [playerMon];
+      const expShareActive = Boolean(save && (save.bag.expshare || 0) > 0 && save.expShareOn);
+      const aliveParticipants = party.filter((p) => p.hp > 0 && participants.has(p.uid));
+      if (!aliveParticipants.length && playerMon.hp > 0) aliveParticipants.push(playerMon);
+
+      // Reparto de EXP:
+      // - Con Repartir Exp. encendido: 100% a los que participaron y 50% al resto del equipo sano.
+      // - Sin Repartir Exp. (o apagado): 100% dividido entre los participantes sanos (50% si son 2, 33% si son 3, etc.).
+      const recipients = [];
+      if (expShareActive) {
+        for (const mon of party) {
+          if (mon.hp <= 0) continue;
+          const participated = participants.has(mon.uid);
+          recipients.push({ mon, mult: participated ? 1.0 : 0.5, fromShare: !participated });
+        }
+      } else {
+        const shareMult = 1 / Math.max(1, aliveParticipants.length);
+        for (const mon of aliveParticipants) {
+          recipients.push({ mon, mult: shareMult, fromShare: false });
+        }
+      }
+
+      // Mostrar primero al Pokémon activo y luego al resto
+      recipients.sort((a, b) => (a.mon.uid === playerMon.uid ? -1 : b.mon.uid === playerMon.uid ? 1 : 0));
+
+      const results = recipients.map((r) => ({
+        ...r,
+        expRes: global.BattleEngine.awardExp(r.mon, wildMon, r.mult),
+      }));
+      global.GameState.writeSave(save);
       renderBars();
-      setLog(`¡${playerMon.name} ganó ${expRes.gain} EXP y ${global.GameItems.formatMoney(reward)}!`);
-      await wait(950);
-      for (const lv of expRes.leveledUp) {
-        if (global.BattleSFX) global.BattleSFX.levelUp();
-        setLog(`¡${playerMon.name} subió al nivel ${lv}!`);
+
+      if (expShareActive && results.length > 1) {
+        const main = results[0];
+        setLog(`¡${main.mon.name} ganó ${main.expRes.gain} EXP y el resto del equipo recibió EXP gracias a Repartir Exp.! (+${global.GameItems.formatMoney(reward)})`);
+        await wait(1150);
+      } else if (results.length > 1) {
+        const summary = results.map((r) => `${r.mon.name} +${r.expRes.gain}`).join(" · ");
+        setLog(`EXP repartida: ${summary} (+${global.GameItems.formatMoney(reward)})`);
+        await wait(1150);
+      } else if (results.length === 1) {
+        setLog(`¡${results[0].mon.name} ganó ${results[0].expRes.gain} EXP y ${global.GameItems.formatMoney(reward)}!`);
+        await wait(950);
+      } else {
+        setLog(`¡Ganaste ${global.GameItems.formatMoney(reward)}!`);
         await wait(850);
       }
-      if (expRes.newMoves && expRes.newMoves.length) {
-        await processLearnedMoves(playerMon, expRes.newMoves);
-      }
-      const pendingEvo = global.BattleEngine.getPendingEvolution(playerMon);
-      if (pendingEvo) {
-        if (global.BattleSFX) global.BattleSFX.evolve();
-        setLog(`¡Anda! ¡${playerMon.name} está evolucionando! (Tocá la pantalla para omitir)`);
-        const evoRes = await global.BattleEngine.evolvePokemon(playerMon, pendingEvo.to);
-        if (hooks.onEvolve) await hooks.onEvolve(playerMon);
-        renderBars();
-        setLog(`¡Enhorabuena! ¡${evoRes.prevName} evolucionó a ${evoRes.nextName}!`);
-        await wait(1400);
-        const evoMoves = global.BattleEngine.getNewMovesAtLevel(playerMon.slug, playerMon.level, playerMon.moves, { onEvolve: true });
-        if (evoMoves.length) await processLearnedMoves(playerMon, evoMoves);
+
+      for (const { mon, expRes } of results) {
+        for (const lv of expRes.leveledUp) {
+          if (global.BattleSFX) global.BattleSFX.levelUp();
+          renderBars();
+          setLog(`¡${mon.name} subió al nivel ${lv}!`);
+          await wait(850);
+        }
+        if (expRes.newMoves && expRes.newMoves.length) {
+          await processLearnedMoves(mon, expRes.newMoves);
+        }
+        const pendingEvo = global.BattleEngine.getPendingEvolution(mon);
+        if (pendingEvo) {
+          if (global.BattleSFX) global.BattleSFX.evolve();
+          const isActiveMon = mon.uid === playerMon.uid;
+          setLog(
+            isActiveMon
+              ? `¡Anda! ¡${mon.name} está evolucionando! (Tocá la pantalla para omitir)`
+              : `¡Anda! ¡${mon.name} está evolucionando!`
+          );
+          const evoRes = await global.BattleEngine.evolvePokemon(mon, pendingEvo.to);
+          if (isActiveMon && hooks.onEvolve) await hooks.onEvolve(mon);
+          else await wait(1000);
+          renderBars();
+          setLog(`¡Enhorabuena! ¡${evoRes.prevName} evolucionó a ${evoRes.nextName}!`);
+          await wait(1400);
+          const evoMoves = global.BattleEngine.getNewMovesAtLevel(mon.slug, mon.level, mon.moves, { onEvolve: true });
+          if (evoMoves.length) await processLearnedMoves(mon, evoMoves);
+        }
       }
       await endBattle("win");
     }
@@ -615,6 +672,7 @@
       }
       wildMon = wild;
       aiTier = tier;
+      participants = new Set([playerMon.uid]);
 
       // Asegurar movimientos reales desde pokemondb.net
       await global.BattleEngine.preload();
