@@ -92,10 +92,15 @@
     const tbLead = document.getElementById("tbLead");
     const tbMoney = document.getElementById("tbMoney");
     const tbBalls = document.getElementById("tbBalls");
+    const arMoney = document.getElementById("arMoney");
+    const arBalls = document.getElementById("arBalls");
     const wildBtn = document.getElementById("wildBtn");
     const mainPartyBtn = document.getElementById("mainPartyBtn");
     const mainBagBtn = document.getElementById("mainBagBtn");
     const mainShopBtn = document.getElementById("mainShopBtn");
+    const arPartyBtn = document.getElementById("arPartyBtn");
+    const arBagBtn = document.getElementById("arBagBtn");
+    const arShopBtn = document.getElementById("arShopBtn");
     const myStarterBtn = document.getElementById("myStarterBtn");
     const newGameBtn = document.getElementById("newGameBtn");
     const arWildBtn = document.getElementById("arWild");
@@ -235,8 +240,12 @@
       tbLead.textContent = lead
         ? `${lead.shiny ? "✨ " : ""}${lead.name} Nv.${lead.level} (${lead.hp}/${lead.maxHp} HP)`
         : "—";
-      if (tbMoney) tbMoney.textContent = global.GameItems.formatMoney(save.money || 0);
-      tbBalls.innerHTML = `<img class="px-ico" src="assets/ui/icon-pokeball.png" alt="">${save.bag.pokeball || 0}`;
+      const moneyTxt = global.GameItems.formatMoney(save.money || 0);
+      const ballsHtml = `<img class="px-ico" src="assets/ui/icon-pokeball.png" alt="">${save.bag.pokeball || 0}`;
+      if (tbMoney) tbMoney.textContent = moneyTxt;
+      tbBalls.innerHTML = ballsHtml;
+      if (arMoney) arMoney.textContent = moneyTxt;
+      if (arBalls) arBalls.innerHTML = ballsHtml;
     }
 
     async function triggerWildEncounter() {
@@ -439,6 +448,9 @@
     if (mainBagBtn) mainBagBtn.onclick = openBagModal;
     if (mainShopBtn) mainShopBtn.onclick = openShopModal;
     if (mainPartyBtn) mainPartyBtn.onclick = openPartyModal;
+    if (arBagBtn) arBagBtn.onclick = openBagModal;
+    if (arShopBtn) arShopBtn.onclick = openShopModal;
+    if (arPartyBtn) arPartyBtn.onclick = openPartyModal;
 
     wildBtn.onclick = triggerWildEncounter;
     if (arWildBtn) arWildBtn.onclick = triggerWildEncounter;

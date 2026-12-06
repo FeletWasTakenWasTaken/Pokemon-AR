@@ -176,6 +176,11 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .mv-top{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px}
 .mv-sub{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
 #arUI #battlePanel{margin:0}
+#arTopBar{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none;z-index:12}
+#arTopBar .tb-pill{background:var(--panel);pointer-events:auto;font-weight:700}
+#arUI.in-battle #arTopBar,#arUI.in-battle #arBar{display:none!important}
+#arUI #battleHud{top:calc(12px + env(safe-area-inset-top,0px));bottom:calc(275px + env(safe-area-inset-bottom,0px))}
+#arUI #menuModal{pointer-events:auto}
 </style></head>
 <body><svg width="1" height="1" style="position:fixed;left:-99px;top:-99px;pointer-events:none" aria-hidden="true"><filter id="tint" color-interpolation-filters="sRGB"><feColorMatrix id="tintM" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></svg><div id="app">
 <div id="stage">
@@ -248,9 +253,12 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
  </div>
 </div></div>
 <div id="arUI">
+ <div id="arTopBar">
+  <span class="tb-pill" id="arMoney">1.500 ₽</span>
+  <span class="tb-pill" id="arBalls">● 10</span>
+ </div>
  <div id="arTip">Apuntá al piso y mové el celular despacio.</div>
- <div id="arMeta"></div>
- <div id="arBottom"><div id="arBar"><button id="arWild" class="on">🔍 Salvaje</button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div></div>
+ <div id="arBottom"><div id="arBar"><button id="arWild" class="on">🔍 Salvaje</button><button id="arPartyBtn">🐾 Pokémon</button><button id="arBagBtn">🎒 Mochila</button><button id="arShopBtn">🏪 Tienda</button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div></div>
 </div>
 <div id="setupModal" role="dialog" aria-modal="true" aria-label="Configurar nueva partida">
  <div class="setup-box">
@@ -293,7 +301,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=2"></script>
 <script src="src/ui/battle-ui.js?v=5"></script>
-<script src="src/ui/onboarding.js?v=5"></script>
+<script src="src/ui/onboarding.js?v=6"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
 const img=$("img"), shadow=$("shadow"), spriteEl=$("sprite");
@@ -400,10 +408,13 @@ function startSampling(){stopSampling();sampTimer=setInterval(sample,120)}
 function stopSampling(){clearInterval(sampTimer);sampTimer=null;lastRGB=null;tint2D(1)}
 
 /* ---- AR de piso: WebXR (hit-test + light-estimation + escala métrica real) con three.js ---- */
-const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip"), arMeta=$("arMeta");
+const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip");
 let R,sc3,cam3,reticle,grp,spr,shd,allyGrp,allySpr,allyShd,allyTex=null,allyFr=[],allyFi=0,allyFt=0,dustGrp,dustTex=null,dustList=[],tex=null,lc,lcQ=null,ses=null,hit=null,probe=null,glBind=null,camRT=null,camSc=null,camCam=null,camThreeTex=null,camBuf=new Uint8Array(64),groundRGB=[.5,.5,.5],camSampleBad=false,lightMode="none",lastCamSampleAt=0,lastCamOkAt=0,placed=false,fr=[],fi=0,ft=0;
 let battleActive=false, battleUI=null, battleVFX=null, onboardingUI=null, lastViewerPos=null;
 let allyCurrent={name:"",id:"",src:"",cors:true,heightMeters:0.7,weightKg:15,floatHint:"auto"};
+const sheetCache=new Map(); // Cache GPU de sheets decodificados (front/back) para cambio instantáneo
+const wildSheets={front:null,back:null,side:"front"};
+const allySheets={front:null,back:null,side:"back"};
 const battleFx={playerLunge:0,wildLunge:0,playerHit:0,wildHit:0};
 const BATTLE_DIST_M=2.0; // Distancia real en metros entre tu Pokémon y el Pokémon salvaje en AR
 const dropAnim={active:false,phase:"idle",t:0,y:0,vy:0,startY:0,squashT:0,squashAmt:0,landed:false};
@@ -420,34 +431,7 @@ function resetTerrainEst(){
  terrainEst.dist=0; terrainEst.camHeight=0; terrainEst.floorY=0; terrainEst.pxPerMeter=0;
 }
 
-function updateArHud(force){
- if(!ses)return;
- const now=performance.now();
- if(!force&&now-terrainEst.lastHudAt<120)return;
- terrainEst.lastHudAt=now;
- const h=current.heightMeters||PokemonDB.DEFAULT_HEIGHT_M;
- const shownH=h*terrainEst.meterWorldUnit*arScaleMul;
- const toCss=c=>c?`rgb(${Math.round(Math.min(1,c.r)*255)},${Math.round(Math.min(1,c.g)*255)},${Math.round(Math.min(1,c.b)*255)})`:"#fff";
- const colL=lcQ?toCss(lcQ.tl):toCss(lc), colR=lcQ?toCss(lcQ.tr):toCss(lc);
- const lightLbl=lightMode==="light-probe"?"AR":lightMode==="xr-camera"?"Cám":"—";
- const lightDot=`<span title="Gradiente de luz (${lightMode})" style="display:inline-block;width:16px;height:9px;border-radius:999px;background:linear-gradient(90deg,${colL},${colR});border:1px solid rgba(255,255,255,.55);vertical-align:-1px;margin-right:3px"></span><span style="opacity:.75;margin-right:6px">Luz:${lightLbl}</span>`;
- const fltTag=isCurrentFloating()?" · <b>Flota</b>":"";
- if(placed){
-  arMeta.classList.add("placed");
-  arMeta.style.display="block";
-  const scaleTxt=Math.abs(arScaleMul-1)<.01?"1:1 real":`${arScaleMul.toFixed(2)}× (${shownH.toFixed(2)} m)`;
-  arMeta.innerHTML=`${lightDot}<b>${current.name}</b> · Altura Pokédex: <b>${h.toFixed(2)} m</b> · Escala: <b>${scaleTxt}</b>${fltTag}`;
- }else if(terrainEst.ready){
-  arMeta.classList.remove("placed");
-  arMeta.style.display="block";
-  const pxTxt=terrainEst.pxPerMeter>0?`1 m ≈ <b>${Math.round(terrainEst.pxPerMeter)} px</b>`:"1 m calibrado";
-  const distTxt=`Dist: ${terrainEst.dist.toFixed(2)} m`;
-  const camTxt=terrainEst.camHeight>0.05?` · Alt. cámara: ${terrainEst.camHeight.toFixed(2)} m`:"";
-  arMeta.innerHTML=`${lightDot}${pxTxt} · ${distTxt}${camTxt} · <b>${current.name}: ${h.toFixed(2)} m</b>${fltTag}`;
- }else{
-  arMeta.style.display="none";
- }
-}
+function updateArHud(){}
 
 function updateTerrainEstimation(p,vp){
  if(!p||!vp)return;
@@ -761,25 +745,63 @@ async function decodeSpriteSheet(src,mime,fallbackImgEl){
  const t=new THREE.CanvasTexture(c);t.magFilter=t.minFilter=THREE.NearestFilter;t.generateMipmaps=false;
  return {t,w,h,bounds,frames:L.map(f=>f.ms)};
 }
-async function loadSheet(s){
- if(s.cors===false)throw new Error("cors");
- const res=await decodeSpriteSheet(s.src,s.mime,img);
- if(tex)tex.dispose();
+async function getCachedSheet(cacheKey,src,mime,fallbackImgEl){
+ if(sheetCache.has(cacheKey))return sheetCache.get(cacheKey);
+ const res=await decodeSpriteSheet(src,mime,fallbackImgEl);
+ sheetCache.set(cacheKey,res);
+ return res;
+}
+function applyWildSheet(res,side){
+ if(!res)return;
  tex=res.t; fr=res.frames; fi=0; ft=0;
  spr.userData.px=[res.w,res.h]; spr.userData.bounds=res.bounds;
  spr.material.uniforms.tMap.value=tex;
  spr.material.uniforms.uFrame.value.set(0,1/fr.length);
- updateHeightInfo();
+ wildSheets.side=side;
 }
-async function loadAllySheet(s){
- if(!R||!s||!s.src||s.cors===false)return;
- const res=await decodeSpriteSheet(s.src,s.mime,allyImg);
- if(allyTex)allyTex.dispose();
+function applyAllySheet(res,side){
+ if(!res)return;
  allyTex=res.t; allyFr=res.frames; allyFi=0; allyFt=0;
  allySpr.userData.px=[res.w,res.h]; allySpr.userData.bounds=res.bounds;
  allySpr.material.uniforms.tMap.value=allyTex;
  allySpr.material.uniforms.uFrame.value.set(0,1/allyFr.length);
+ allySheets.side=side;
+}
+async function loadSheet(s){
+ if(s.cors===false)throw new Error("cors");
+ const key=`${s.id}|${s.shiny?1:0}|front`;
+ const res=await getCachedSheet(key,s.src,s.mime,img);
+ wildSheets.front=res;
+ wildSheets.back=null;
+ applyWildSheet(res,"front");
+ // Si estamos en combate, precargamos el back sprite del salvaje en segundo plano para girar alrededor suyo
+ if(battleActive){
+  findBackSprite(s.id,Boolean(s.shiny)).then(async bf=>{
+   if(!bf||bf.cors===false)return;
+   const bRes=await getCachedSheet(`${s.id}|${s.shiny?1:0}|back`,bf.src,bf.mime,img);
+   if(current.id===s.id)wildSheets.back=bRes;
+  }).catch(()=>{});
+ }else{
+  // Fuera de combate: precargamos el back sprite de tu Pokémon para que entrar en combate sea instantáneo
+  findBackSprite(s.id,Boolean(s.shiny)).then(async bf=>{
+   if(!bf||bf.cors===false)return;
+   await getCachedSheet(`${s.id}|${s.shiny?1:0}|back`,bf.src,bf.mime,img);
+  }).catch(()=>{});
+ }
+}
+async function loadAllySheet(s){
+ if(!R||!s||!s.src||s.cors===false)return;
+ const bKey=`${s.id}|${s.shiny?1:0}|back`;
+ const bRes=await getCachedSheet(bKey,s.src,s.mime,allyImg);
+ allySheets.back=bRes;
+ applyAllySheet(bRes,"back");
  allyGrp.visible=placed&&battleActive;
+ // Precargamos también su sprite frontal para cuando camines enfrente de tu Pokémon en AR
+ findSprite(s.id,Boolean(s.shiny)).then(async ff=>{
+  if(!ff||ff.cors===false)return;
+  const fRes=await getCachedSheet(`${s.id}|${s.shiny?1:0}|front`,ff.src,ff.mime,allyImg);
+  if(allyCurrent.id===s.id)allySheets.front=fRes;
+ }).catch(()=>{});
 }
 function applyArCorners(tl,tr,bl,br,k=.2){
  const fTL=lightFactor(...tl), fTR=lightFactor(...tr), fBL=lightFactor(...bl), fBR=lightFactor(...br);
@@ -889,7 +911,7 @@ function onFrame(t,frame){
     const hTxt=(current.heightMeters||PokemonDB.DEFAULT_HEIGHT_M).toFixed(2);
     arTip.textContent=battleActive?`Tocá el piso para iniciar el combate (2 m de distancia)`:`Tocá para colocar a ${current.name} (${hTxt} m reales)`;
    }else{
-    reticle.visible=false;arMeta.style.display="none";
+    reticle.visible=false;
     arTip.textContent="Apuntá al piso y mové el celular despacio para detectar una superficie horizontal.";
    }
   }
@@ -904,9 +926,24 @@ function onFrame(t,frame){
     if(battleActive&&allyGrp.visible){
      const ayaw=Math.atan2(q.x-allyGrp.position.x,q.z-allyGrp.position.z);
      allySpr.rotation.y=ayaw; allyShd.rotation.y=ayaw;
+     // Cambio dinámico FRONT ↔ BACK según desde qué lado mirás a cada Pokémon en AR
+     const fx=grp.position.x-allyGrp.position.x, fz=grp.position.z-allyGrp.position.z;
+     const fLen=Math.hypot(fx,fz);
+     if(fLen>0.1){
+      const ux=fx/fLen, uz=fz/fLen; // Dirección hacia donde mira tu Pokémon (hacia el salvaje)
+      // 1) Tu Pokémon: si estás enfrente suyo (dot > 0.12) → FRONT; si estás atrás (dot < -0.12) → BACK
+      const acx=q.x-allyGrp.position.x, acz=q.z-allyGrp.position.z, acL=Math.hypot(acx,acz)||1;
+      const dotAlly=(ux*acx+uz*acz)/acL;
+      if(dotAlly>.12&&allySheets.side!=="front"&&allySheets.front)applyAllySheet(allySheets.front,"front");
+      else if(dotAlly<-.12&&allySheets.side!=="back"&&allySheets.back)applyAllySheet(allySheets.back,"back");
+      // 2) Pokémon salvaje (mira hacia -u): si estás atrás suyo (dotW < -0.12) → BACK; enfrente (dotW > 0.12) → FRONT
+      const wcx=q.x-grp.position.x, wcz=q.z-grp.position.z, wcL=Math.hypot(wcx,wcz)||1;
+      const dotWild=(-ux*wcx-uz*wcz)/wcL;
+      if(dotWild<-.12&&wildSheets.side!=="back"&&wildSheets.back)applyWildSheet(wildSheets.back,"back");
+      else if(dotWild>.12&&wildSheets.side!=="front"&&wildSheets.front)applyWildSheet(wildSheets.front,"front");
+     }
     }
    }
-   updateArHud(false);
   }
  }
   if(placed&&tex){
@@ -1002,22 +1039,25 @@ function setPlaced(v){
  updateArHud(true);
 }
 function moveBattleDomToAR(inAR){
- const hud=$("battleHud"), panel=$("battlePanel");
+ const hud=$("battleHud"), panel=$("battlePanel"), mModal=$("menuModal");
  if(inAR){
   arUI.appendChild(hud);
+  arUI.appendChild(mModal);
   $("arBottom").insertBefore(panel,$("arBar"));
  }else{
   stageEl.appendChild(hud);
+  document.body.appendChild(mModal);
   $("dock").insertBefore(panel,$("dock").firstChild);
  }
 }
+$("menuModal").addEventListener("beforexrselect",e=>e.preventDefault());
 async function startAR(){
  if(!window.THREE){say("No cargó three.js (revisá la conexión).");return}
  stopCam();initGL();say("");
  try{
   ses=await navigator.xr.requestSession("immersive-ar",{requiredFeatures:["hit-test"],optionalFeatures:["dom-overlay","light-estimation","camera-access"],domOverlay:{root:arUI}});
  }catch(e){say("No se pudo iniciar el AR: "+(e.message||e.name));return}
- ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;lightMode="none";moveBattleDomToAR(false);arUI.style.display="none";arMeta.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
+ ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;lightMode="none";moveBattleDomToAR(false);arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
  ses.addEventListener("select",()=>{
   if(!placed&&tex&&reticle.visible){
    const anchor=new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
@@ -1082,6 +1122,7 @@ async function load(raw,shiny){
  if(n!==reqN)return;
  current={
   id:f.id,
+  shiny:Boolean(shiny),
   name:db.name||f.id.replace(/(^|-)([a-z])/g,(m,a,b)=>a+b.toUpperCase()),
   src:f.src,
   mime:f.mime||"image/gif",
@@ -1111,7 +1152,7 @@ async function loadAlly(mon){
  if(!f)return;
  const db=await PokemonDB.getPokemon(mon.id);
  allyCurrent={
-  id:f.id, name:mon.name, src:f.src, mime:f.mime||"image/gif", cors:f.cors,
+  id:f.id, shiny:Boolean(mon.shiny), name:mon.name, src:f.src, mime:f.mime||"image/gif", cors:f.cors,
   heightMeters:db.heightMeters||mon.heightMeters||PokemonDB.DEFAULT_HEIGHT_M,
   weightKg:db.weightKg??mon.weightKg??PokemonDB.DEFAULT_WEIGHT_KG,
   floatHint:db.floatHint||"auto"
@@ -1136,12 +1177,32 @@ async function init(){
   onStart: async (playerMon, wildMon) => {
    battleActive=true;
    stageEl.classList.add("in-battle");
-   // Cargamos ambos sprites en paralelo para evitar congelamientos de la cámara AR
+   arUI.classList.add("in-battle");
+   // Transición instantánea en AR: ocultamos el sprite frontal de exploración y ponemos el back sprite en su lugar
+   const anchor=(ses&&placed)?(allyGrp.visible?allyGrp.position.clone():grp.position.clone()):null;
+   if(ses&&placed){
+    grp.visible=false;
+    const preBack=sheetCache.get(`${playerMon.id}|${playerMon.shiny?1:0}|back`);
+    const preFront=sheetCache.get(`${playerMon.id}|${playerMon.shiny?1:0}|front`);
+    if(preBack){
+     allyCurrent={
+      id:playerMon.id, shiny:Boolean(playerMon.shiny), name:playerMon.name, src:"", mime:"image/gif", cors:true,
+      heightMeters:playerMon.heightMeters||PokemonDB.DEFAULT_HEIGHT_M,
+      weightKg:playerMon.weightKg??PokemonDB.DEFAULT_WEIGHT_KG,
+      floatHint:"auto"
+     };
+     allySheets.back=preBack; allySheets.front=preFront||null;
+     applyAllySheet(preBack,"back");
+     positionBattleArena(anchor);
+     allyGrp.visible=true;
+    }
+   }
    await Promise.all([load(wildMon.id, Boolean(wildMon.shiny)), loadAlly(playerMon)]);
    if(ses){
     await safeSheet();
     if(placed){
-     positionBattleArena(allyGrp.visible?allyGrp.position:grp.position);
+     positionBattleArena(anchor||allyGrp.position);
+     grp.visible=true;
      allyGrp.visible=Boolean(allyTex);
     }
    }
@@ -1178,6 +1239,7 @@ async function init(){
   onEnd: async (reason, playerMon) => {
    battleActive=false;
    stageEl.classList.remove("in-battle");
+   arUI.classList.remove("in-battle");
    if(allyGrp)allyGrp.visible=false;
    if(onboardingUI)onboardingUI.refreshTrainerBar();
    if(playerMon){
@@ -1185,6 +1247,7 @@ async function init(){
     if(ses){
      if(placed&&allyGrp)grp.position.copy(allyGrp.position);
      await safeSheet();
+     if(placed)grp.visible=true;
     }
    }
   }
