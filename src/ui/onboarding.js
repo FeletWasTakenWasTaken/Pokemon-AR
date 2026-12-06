@@ -424,7 +424,158 @@
       menuModal.classList.add("open");
     }
 
-    function openPartyModal() {
+    function statusTagHtml(st) {
+      if (!st) return "";
+      const colors = { PAR: "#eab308", BRN: "#ea580c", PSN: "#9333ea", SLP: "#64748b" };
+      const fg = st === "PAR" ? "#111" : "#fff";
+      return `<span class="bw-st-tag" style="background:${colors[st] || "#475569"};color:${fg}">${st}</span>`;
+    }
+
+    function genderIconHtml(g) {
+      if (g === "M") return '<span class="g-m">♂</span>';
+      if (g === "F") return '<span class="g-f">♀</span>';
+      return "";
+    }
+
+    function openPokemonSummaryModal(mon, activeTab = "stats") {
+      if (!mon) return;
+      menuModalTitle.textContent = `Datos de ${mon.name}`;
+      menuModalBody.innerHTML = "";
+
+      const wrap = document.createElement("div");
+      wrap.className = "bw-summary";
+
+      const top = document.createElement("div");
+      top.className = "bw-sum-top";
+      const backBtn = document.createElement("button");
+      backBtn.type = "button";
+      backBtn.className = "bw-cmd-btn";
+      backBtn.textContent = "← Volver al Equipo";
+      backBtn.onclick = () => openPartyModal();
+
+      const tabs = document.createElement("div");
+      tabs.className = "bw-sum-tabs";
+      const tabStats = document.createElement("button");
+      tabStats.type = "button";
+      tabStats.className = "bw-sum-tab" + (activeTab === "stats" ? " active" : "");
+      tabStats.textContent = "📊 Stats";
+      tabStats.onclick = () => openPokemonSummaryModal(mon, "stats");
+
+      const tabMoves = document.createElement("button");
+      tabMoves.type = "button";
+      tabMoves.className = "bw-sum-tab" + (activeTab === "moves" ? " active" : "");
+      tabMoves.textContent = "⚔️ Movimientos";
+      tabMoves.onclick = () => openPokemonSummaryModal(mon, "moves");
+
+      tabs.appendChild(tabStats);
+      tabs.appendChild(tabMoves);
+      top.appendChild(backBtn);
+      top.appendChild(tabs);
+      wrap.appendChild(top);
+
+      const body = document.createElement("div");
+      body.className = "bw-sum-body";
+
+      // Columna izquierda: Stats o Movimientos
+      const left = document.createElement("div");
+      if (activeTab === "stats") {
+        const stats = mon.stats || global.GameState.calcStats(mon.baseStats, mon.level, mon.ivs);
+        const ivs = Array.isArray(mon.ivs) && mon.ivs.length === 6 ? mon.ivs : [15, 15, 15, 15, 15, 15];
+        const statList = [
+          { label: "PS",       val: `${mon.hp}/${mon.maxHp}`, num: stats.hp,  iv: ivs[0], col: "#22c55e" },
+          { label: "Ataque",   val: stats.atk, num: stats.atk, iv: ivs[1], col: "#f97316" },
+          { label: "Defensa",  val: stats.def, num: stats.def, iv: ivs[2], col: "#eab308" },
+          { label: "At. Esp.", val: stats.spa, num: stats.spa, iv: ivs[3], col: "#38bdf8" },
+          { label: "Def. Esp.",val: stats.spd, num: stats.spd, iv: ivs[4], col: "#a855f7" },
+          { label: "Velocidad",val: stats.spe, num: stats.spe, iv: ivs[5], col: "#ec4899" },
+        ];
+        const maxRef = Math.max(40, ...statList.map((s) => s.num));
+        for (const st of statList) {
+          const pct = Math.max(8, Math.min(100, Math.round((st.num / maxRef) * 100)));
+          const row = document.createElement("div");
+          row.className = "bw-stat-row";
+          row.style.borderLeftColor = st.col;
+          row.innerHTML = `
+            <b>${st.label}</b>
+            <span style="text-align:right;font-variant-numeric:tabular-nums">${st.val}</span>
+            <div class="bw-stat-bar"><div style="width:${pct}%;background:${st.col}"></div></div>
+            <span style="color:var(--mut);font-size:9px;text-align:right">IV ${st.iv}</span>
+          `;
+          left.appendChild(row);
+        }
+        const curFloor = mon.level ** 3;
+        const nextFloor = (mon.level + 1) ** 3;
+        const curExp = Math.max(curFloor, mon.exp || curFloor);
+        const toNext = Math.max(0, nextFloor - curExp);
+        const expPct = Math.max(0, Math.min(100, Math.round(((curExp - curFloor) / Math.max(1, nextFloor - curFloor)) * 100)));
+        const expBox = document.createElement("div");
+        expBox.className = "bw-sum-meta";
+        expBox.style.marginTop = "8px";
+        expBox.innerHTML = `
+          <div style="display:flex;justify-content:space-between"><span>EXP Total: <b>${curExp}</b></span><span>Sig. Nv: <b>${toNext}</b></span></div>
+          <div class="bw-stat-bar"><div style="width:${expPct}%;background:#38bdf8"></div></div>
+        `;
+        left.appendChild(expBox);
+      } else {
+        const moves = (mon.moves || []).map((m) =>
+          typeof m === "string" && global.BattleEngine ? global.BattleEngine.buildMoveInstance(m) : m
+        );
+        if (!moves.length) {
+          left.innerHTML = `<div style="color:var(--mut);font-size:11px;padding:8px">Sin movimientos cargados.</div>`;
+        } else {
+          for (const mv of moves) {
+            const tm = global.TypeChart ? global.TypeChart.getTypeMeta(mv.type) : { label: mv.type || "Normal", color: "#94a3b8" };
+            const catLbl = mv.cat === "physical" ? "Físico" : mv.cat === "special" ? "Especial" : "Estado";
+            const hex = document.createElement("div");
+            hex.className = "bw-move-hex";
+            hex.innerHTML = `
+              <div class="bw-move-hex-top">
+                <span class="type-pill" style="background:${tm.color};font-size:9px">${tm.label}</span>
+                <span>${mv.name || mv}</span>
+              </div>
+              <div class="bw-move-hex-bot">
+                <span>${catLbl} · ${mv.power ? "Pow " + mv.power : "Estado"} · Acc ${mv.acc || 100}%</span>
+                <b>PP ${mv.pp ?? 20}/${mv.maxPp ?? 20}</b>
+              </div>
+            `;
+            left.appendChild(hex);
+          }
+        }
+      }
+
+      // Columna derecha: Placa blanca BW + Sprite + Tipos + Medidas
+      const right = document.createElement("div");
+      right.className = "bw-sum-right";
+      const typePills = (mon.types || ["normal"])
+        .map((t) => {
+          const tm = global.TypeChart ? global.TypeChart.getTypeMeta(t) : { label: t, color: "#64748b" };
+          return `<span class="type-pill" style="background:${tm.color}">${tm.label}</span>`;
+        })
+        .join(" ");
+
+      right.innerHTML = `
+        <div class="bw-sum-plate">
+          <span><img class="px-ico" src="assets/ui/icon-pokeball.png?v=4" alt="">${mon.shiny ? "✨ " : ""}${mon.name} ${genderIconHtml(mon.gender)}</span>
+          <span>Nv.${mon.level}</span>
+        </div>
+        <div class="bw-sum-stage">
+          <img src="Sprites/${mon.shiny ? "Shiny/" : ""}${mon.id}.gif" alt="${mon.name}" onerror="this.onerror=null;this.src='Sprites/${mon.id}.png'">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">${typePills} ${statusTagHtml(mon.status)}</div>
+        </div>
+        <div class="bw-sum-meta">
+          <div>Altura: <b>${(mon.heightMeters || 0.7).toFixed(1)} m</b> · Peso: <b>${mon.weightKg ?? 15} kg</b></div>
+          <div style="color:var(--mut)">Naturaleza / IVs activos · Stats escalan por nivel</div>
+        </div>
+      `;
+
+      body.appendChild(left);
+      body.appendChild(right);
+      wrap.appendChild(body);
+      menuModalBody.appendChild(wrap);
+      menuModal.classList.add("open");
+    }
+
+    function openPartyModal(selectedIdx = -1) {
       const save = global.GameState.loadSave();
       if (!save) return;
       menuModalTitle.textContent = `Tu Equipo (${save.party.length}/6)`;
@@ -439,64 +590,121 @@
       healBtn.onclick = () => {
         global.GameState.healParty();
         refreshTrainerBar();
-        openPartyModal();
+        openPartyModal(-1);
       };
       healAllRow.appendChild(healBtn);
       menuModalBody.appendChild(healAllRow);
 
+      // Contenedor estilo Pokémon Blanco y Negro (grilla táctica + 6 tarjetas hexagonales cian)
+      const bwWrap = document.createElement("div");
+      bwWrap.className = "bw-party-wrap";
+
+      const grid = document.createElement("div");
+      grid.className = "bw-party-grid";
+
       save.party.forEach((mon, idx) => {
         const ratio = Math.max(0, Math.min(1, mon.hp / Math.max(1, mon.maxHp)));
         const col = ratio > 0.5 ? "#22c55e" : ratio > 0.2 ? "#f59e0b" : "#ef4444";
-        const moveNames = (mon.moves || []).map((m) => (typeof m === "string" ? m : m.name)).join(", ");
-        const card = document.createElement("div");
-        card.className = "menu-item-card";
-        card.innerHTML = `
-          <img class="item-ico" src="Sprites/${mon.shiny ? "Shiny/" : ""}${mon.id}.gif" alt="${mon.name}" onerror="this.onerror=null;this.src='Sprites/${mon.id}.png'">
-          <div class="menu-item-info">
-            <b>${mon.shiny ? "✨ " : ""}${mon.name} · Nv.${mon.level}${idx === 0 ? " (Líder)" : ""}${mon.status ? " [" + mon.status + "]" : ""}</b>
-            <small>PS ${mon.hp}/${mon.maxHp} · ${moveNames || "Tackle"}</small>
-            <div class="party-mini-hp"><div style="width:${(ratio * 100).toFixed(0)}%;background:${col}"></div></div>
+        const slot = document.createElement("button");
+        slot.type = "button";
+        slot.className = "bw-slot" + (idx === 0 ? " lead" : "") + (mon.hp <= 0 ? " fainted" : "") + (selectedIdx === idx ? " selected" : "");
+        slot.innerHTML = `
+          <div class="bw-slot-spr">
+            <img src="Sprites/${mon.shiny ? "Shiny/" : ""}${mon.id}.gif" alt="${mon.name}" onerror="this.onerror=null;this.src='Sprites/${mon.id}.png'">
           </div>
-          <div class="menu-actions"></div>
+          <div class="bw-slot-body">
+            <div class="bw-slot-top">
+              <span class="bw-slot-name">${mon.shiny ? "✨ " : ""}${mon.name}${statusTagHtml(mon.status)}</span>
+              <span>${genderIconHtml(mon.gender)}</span>
+            </div>
+            <div class="bw-slot-hp-row">
+              <span class="bw-hp-lbl">HP</span>
+              <div class="bw-hp-track"><div class="bw-hp-fill" style="width:${(ratio * 100).toFixed(0)}%;background:${col}"></div></div>
+            </div>
+            <div class="bw-slot-bot">
+              <span>Nv.${mon.level}${idx === 0 ? " ★" : ""}</span>
+              <span>${mon.hp}/${mon.maxHp}</span>
+            </div>
+          </div>
         `;
-        const acts = card.querySelector(".menu-actions");
-        if (idx > 0) {
+        slot.onclick = () => openPartyModal(selectedIdx === idx ? -1 : idx);
+        grid.appendChild(slot);
+      });
+
+      bwWrap.appendChild(grid);
+
+      // Barra inferior estilo BW: "Elegí un Pokémon" o acciones del Pokémon clickeado
+      const cmdBar = document.createElement("div");
+      cmdBar.className = "bw-cmd-bar";
+      if (selectedIdx >= 0 && save.party[selectedIdx]) {
+        const mon = save.party[selectedIdx];
+        const prompt = document.createElement("div");
+        prompt.className = "bw-cmd-prompt";
+        prompt.textContent = `¿Qué hacer con ${mon.name}?`;
+        cmdBar.appendChild(prompt);
+
+        const btns = document.createElement("div");
+        btns.className = "bw-cmd-btns";
+
+        const statsBtn = document.createElement("button");
+        statsBtn.type = "button";
+        statsBtn.className = "bw-cmd-btn primary";
+        statsBtn.textContent = "📊 Ver datos";
+        statsBtn.onclick = () => openPokemonSummaryModal(mon, "stats");
+        btns.appendChild(statsBtn);
+
+        if (selectedIdx > 0) {
           const leadBtn = document.createElement("button");
           leadBtn.type = "button";
-          leadBtn.textContent = "Poner 1°";
+          leadBtn.className = "bw-cmd-btn";
+          leadBtn.textContent = "⭐ Poner 1°";
           leadBtn.onclick = () => {
-            const [picked] = save.party.splice(idx, 1);
+            const [picked] = save.party.splice(selectedIdx, 1);
             save.party.unshift(picked);
             global.GameState.writeSave(save);
             refreshTrainerBar();
-            openPartyModal();
+            openPartyModal(-1);
             hooks.showPokemon(picked.id, picked.shiny, { silent: true });
           };
-          acts.appendChild(leadBtn);
+          btns.appendChild(leadBtn);
         }
+
         if (save.party.length > 1) {
           const boxBtn = document.createElement("button");
           boxBtn.type = "button";
-          boxBtn.textContent = "A la PC";
+          boxBtn.className = "bw-cmd-btn";
+          boxBtn.textContent = "📦 A la PC";
           boxBtn.onclick = () => {
-            const ok = global.GameState.depositToBox(idx);
+            const ok = global.GameState.depositToBox(selectedIdx);
             if (ok) {
               refreshTrainerBar();
-              openPartyModal();
+              openPartyModal(-1);
               const updated = global.GameState.loadSave();
               if (updated && updated.party[0]) {
                 hooks.showPokemon(updated.party[0].id, updated.party[0].shiny, { silent: true });
               }
             }
           };
-          acts.appendChild(boxBtn);
+          btns.appendChild(boxBtn);
         }
-        menuModalBody.appendChild(card);
-      });
+
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className = "bw-cmd-btn";
+        cancelBtn.textContent = "✕";
+        cancelBtn.onclick = () => openPartyModal(-1);
+        btns.appendChild(cancelBtn);
+
+        cmdBar.appendChild(btns);
+      } else {
+        cmdBar.innerHTML = `<div class="bw-cmd-prompt">Tocá un Pokémon para ver sus datos o cambiar su orden.</div>`;
+      }
+      bwWrap.appendChild(cmdBar);
+      menuModalBody.appendChild(bwWrap);
 
       if (save.box && save.box.length) {
         const title = document.createElement("div");
-        title.style.cssText = "margin-top:8px;font-size:12px;color:var(--mut)";
+        title.style.cssText = "margin-top:10px;font-size:12px;color:var(--mut)";
         title.textContent = `Caja PC (${save.box.length})`;
         menuModalBody.appendChild(title);
         save.box.forEach((mon, bIdx) => {
@@ -510,18 +718,25 @@
             </div>
             <div class="menu-actions"></div>
           `;
+          const acts = card.querySelector(".menu-actions");
+          const dataBtn = document.createElement("button");
+          dataBtn.type = "button";
+          dataBtn.textContent = "Datos";
+          dataBtn.onclick = () => openPokemonSummaryModal(mon, "stats");
+          acts.appendChild(dataBtn);
           if (save.party.length < 6) {
             const moveBtn = document.createElement("button");
             moveBtn.type = "button";
+            moveBtn.className = "on";
             moveBtn.textContent = "Al equipo";
             moveBtn.onclick = () => {
               const [picked] = save.box.splice(bIdx, 1);
               save.party.push(picked);
               global.GameState.writeSave(save);
               refreshTrainerBar();
-              openPartyModal();
+              openPartyModal(-1);
             };
-            card.querySelector(".menu-actions").appendChild(moveBtn);
+            acts.appendChild(moveBtn);
           }
           menuModalBody.appendChild(card);
         });

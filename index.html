@@ -97,12 +97,12 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 #trainerNameInput{flex:1 1 160px;min-width:0;font:inherit;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:999px;padding:8px 14px;min-height:40px}
 #startAdvBtn{flex:1 1 200px;font-weight:700}
 #startAdvBtn:disabled{opacity:.45;cursor:not-allowed}
-/* ---- Escena de Combate (2D + AR dom-overlay) ---- */
-#allyGround{position:absolute;left:28%;top:79%;width:0;height:0;display:none}
+/* ---- Escena de Combate (2D estilo Showdown + AR dom-overlay) ---- */
+#allyGround{position:absolute;left:30%;top:88%;width:0;height:0;display:none}
 #allyShadow{position:absolute;left:0;top:0;border-radius:50%;background:radial-gradient(closest-side,#000 0%,#000 55%,transparent 100%);transform:translate(-50%,-50%);pointer-events:none}
 #allySprite{position:absolute;left:0;top:0;transform:translate(-50%,-100%);transition:transform .14s ease-out,filter .12s}
 #allySprite img{display:block;image-rendering:pixelated;max-width:none;user-select:none;-webkit-user-drag:none;filter:url(#tint)}
-#stage.in-battle #ground{left:67%;top:53%;transition:left .25s,top .25s}
+#stage.in-battle #ground{left:70%;top:56%;transition:left .25s,top .25s}
 #stage.in-battle #allyGround{display:block}
 .hit-flash{filter:brightness(2.4) saturate(.2)!important}
 .lunge-ally{transform:translate(-38%,-108%)!important}
@@ -181,6 +181,51 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .dex-spr{height:52px;width:auto;max-width:74px;object-fit:contain;image-rendering:pixelated}
 .dex-name{font-size:11px;font-weight:700;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .dex-meta{font-size:9px;color:var(--mut);margin-top:2px}
+/* ---- Menú de Equipo y Datos estilo Pokémon Blanco y Negro (Gen 5) ---- */
+.bw-party-wrap{background:#121822;background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px);background-size:22px 22px;border:1px solid #2a3b4e;border-radius:14px;padding:10px}
+.bw-party-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start}
+@media (max-width:440px){.bw-party-grid{grid-template-columns:1fr}}
+.bw-slot{position:relative;text-align:left;width:100%;padding:8px 10px 7px;min-height:76px;border:2px solid #38bdf8;border-radius:0;clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 10px,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px),0 10px);background:linear-gradient(180deg,#1c4d66 0%,#13364b 100%);color:#fff;display:flex;align-items:center;gap:8px;cursor:pointer;transition:filter .12s,transform .1s}
+.bw-slot:hover,.bw-slot.selected{filter:brightness(1.16);border-color:#7dd3fc}
+.bw-slot.lead{background:linear-gradient(180deg,#1e88c8 0%,#126096 100%);border-color:#7dd3fc}
+.bw-slot.fainted{background:linear-gradient(180deg,#5b2330 0%,#3a141e 100%);border-color:#f87171}
+@media (min-width:441px){.bw-slot:nth-child(2n){margin-top:10px}}
+.bw-slot-spr{width:46px;height:46px;flex:0 0 46px;display:flex;align-items:center;justify-content:center}
+.bw-slot-spr img{max-width:46px;max-height:46px;image-rendering:pixelated;object-fit:contain}
+.bw-slot-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}
+.bw-slot-top{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:11px;font-weight:700;text-shadow:1px 1px 0 #09131b}
+.bw-slot-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bw-slot-hp-row{display:flex;align-items:center;gap:5px}
+.bw-hp-lbl{font-size:8px;font-weight:700;color:#4ade80;text-shadow:1px 1px 0 #000}
+.bw-hp-track{flex:1;height:6px;background:#1e293b;border:1px solid #e2e8f0;border-radius:2px;overflow:hidden}
+.bw-hp-fill{height:100%;background:#22c55e}
+.bw-slot-bot{display:flex;justify-content:space-between;align-items:center;font-size:10px;text-shadow:1px 1px 0 #09131b;font-variant-numeric:tabular-nums}
+.bw-st-tag{font-size:8px;padding:1px 4px;border-radius:3px;color:#fff;margin-left:4px;text-shadow:none}
+.bw-cmd-bar{margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;background:#f8fafc;color:#0f172a;border:3px solid #1e293b;border-radius:6px;padding:8px 10px;box-shadow:0 4px 12px rgba(0,0,0,.45)}
+.bw-cmd-prompt{font-size:11px;font-weight:700}
+.bw-cmd-btns{display:flex;flex-wrap:wrap;gap:6px}
+.bw-cmd-btn{padding:6px 12px;min-height:32px;font-size:10px;border-radius:4px;border:2px solid #38bdf8;background:linear-gradient(180deg,#1a2c42 0%,#0f1c2c 100%);color:#fff;font-weight:700}
+.bw-cmd-btn.primary{background:linear-gradient(180deg,#0284c7 0%,#0369a1 100%);border-color:#bae6fd}
+.bw-cmd-btn:hover{filter:brightness(1.18)}
+/* Pantalla de Datos y Estadísticas estilo BW */
+.bw-summary{background:#181e2a;background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px);background-size:20px 20px;border:2px solid #38bdf8;border-radius:12px;overflow:hidden}
+.bw-sum-top{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;background:#090d14;border-bottom:2px solid #22d3ee;flex-wrap:wrap}
+.bw-sum-tabs{display:flex;gap:6px}
+.bw-sum-tab{padding:5px 10px;min-height:30px;font-size:10px;border-radius:4px;border:1px solid #334155;background:#1e293b;color:#cbd5e1}
+.bw-sum-tab.active{background:#0284c7;border-color:#7dd3fc;color:#fff}
+.bw-sum-body{display:grid;grid-template-columns:1.15fr .85fr;gap:12px;padding:12px;align-items:start}
+@media (max-width:520px){.bw-sum-body{grid-template-columns:1fr}}
+.bw-sum-right{display:flex;flex-direction:column;gap:8px}
+.bw-sum-plate{background:#f1f5f9;color:#0f172a;border:2px solid #334155;border-radius:6px;padding:6px 10px;display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:700;font-size:12px}
+.bw-sum-stage{background:rgba(9,13,20,.65);border:1px solid #334155;border-radius:10px;min-height:126px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;gap:6px}
+.bw-sum-stage img{max-height:92px;width:auto;image-rendering:pixelated}
+.bw-sum-meta{font-size:10px;color:#cbd5e1;display:flex;flex-direction:column;gap:4px;background:rgba(15,23,42,.75);border:1px solid #334155;border-radius:8px;padding:8px}
+.bw-stat-row{display:grid;grid-template-columns:72px 34px 1fr 42px;align-items:center;gap:6px;font-size:10px;padding:4px 6px;background:rgba(15,23,42,.7);border-left:3px solid #38bdf8;border-radius:4px;margin-bottom:5px}
+.bw-stat-bar{height:8px;background:#0f172a;border:1px solid #334155;border-radius:2px;overflow:hidden}
+.bw-stat-bar>div{height:100%}
+.bw-move-hex{padding:8px 12px;margin-bottom:6px;border:2px solid #22d3ee;clip-path:polygon(8px 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,8px 100%,0 50%);background:linear-gradient(180deg,#253642 0%,#1b2832 100%);display:flex;flex-direction:column;gap:4px}
+.bw-move-hex-top{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700}
+.bw-move-hex-bot{display:flex;justify-content:space-between;font-size:10px;color:#cbd5e1}
 /* ---- Modal de Mochila y Equipo en Menú Principal ---- */
 #menuModal{position:fixed;inset:0;z-index:45;background:rgba(9,11,16,.92);backdrop-filter:blur(8px);display:none;overflow-y:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 14px calc(24px + env(safe-area-inset-bottom,0px))}
 #menuModal.open{display:flex;justify-content:center;align-items:flex-start}
@@ -358,7 +403,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=5"></script>
 <script src="src/ui/battle-ui.js?v=12"></script>
-<script src="src/ui/onboarding.js?v=10"></script>
+<script src="src/ui/onboarding.js?v=11"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
 const img=$("img"), shadow=$("shadow"), spriteEl=$("sprite");
@@ -381,7 +426,14 @@ function isCurrentFloating(){
 
 /* ---- Sprite + sombra ---- */
 function render(){
- const w=(img.naturalWidth||90)*S["sprite.scale"], h=(img.naturalHeight||90)*S["sprite.scale"];
+ const nw=img.naturalWidth||90, nh=img.naturalHeight||90;
+ let scale=S["sprite.scale"];
+ if(battleActive){
+  const stH=stageEl.clientHeight||420;
+  // Perspectiva estilo Pokémon Showdown: rival en plano lejano (~27% de la altura del escenario)
+  scale=Math.max(1.25,Math.min(2.75,(stH*0.27)/nh));
+ }
+ const w=Math.round(nw*scale), h=Math.round(nh*scale);
  img.style.width=w+"px"; img.style.height=h+"px";   // misma escala en ambos ejes: sin deformar
  const flt=isCurrentFloating();
  const autoLift=flt?Math.round(h*.22):0;
@@ -397,13 +449,18 @@ function render(){
 img.addEventListener("load",render);
 function renderAlly(){
  if(!battleActive||!allyImg.src)return;
- const w=(allyImg.naturalWidth||90)*S["sprite.scale"]*1.15, h=(allyImg.naturalHeight||90)*S["sprite.scale"]*1.15;
+ const nw=allyImg.naturalWidth||90, nh=allyImg.naturalHeight||90;
+ const stH=stageEl.clientHeight||420;
+ // Perspectiva estilo Pokémon Showdown: tu Pokémon en primer plano más grande (~38% de la altura del escenario)
+ const scale=Math.max(1.7,Math.min(3.75,(stH*0.38)/nh));
+ const w=Math.round(nw*scale), h=Math.round(nh*scale);
  allyImg.style.width=w+"px"; allyImg.style.height=h+"px";
  const sw=w*.7*S["shadow.sx"];
  allyShadow.style.width=sw+"px"; allyShadow.style.height=sw*.25*S["shadow.sy"]+"px";
  allyShadow.style.opacity=S["shadow.op"]; allyShadow.style.filter="blur("+S["shadow.blur"]+"px)";
 }
 allyImg.addEventListener("load",renderAlly);
+window.addEventListener("resize",()=>{render();renderAlly()});
 
 /* ---- Cámara ---- */
 const cam=$("cam"), msg=$("msg"); let stream=null, facing="environment";
