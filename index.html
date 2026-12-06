@@ -104,11 +104,12 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .hit-flash{filter:brightness(2.4) saturate(.2)!important}
 .lunge-ally{transform:translate(-38%,-108%)!important}
 .lunge-wild{transform:translate(-62%,-92%)!important}
-#battleHud{position:absolute;left:0;right:0;top:calc(8px + env(safe-area-inset-top,0px));bottom:calc(168px + env(safe-area-inset-bottom,0px));pointer-events:none;z-index:15}
-#battleHud[hidden]{display:none}
-.g5-plate{position:absolute;width:min(62vw,248px);image-rendering:pixelated;user-select:none}
+#battleHud{position:absolute;left:0;right:0;top:calc(8px + env(safe-area-inset-top,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));pointer-events:none;z-index:15}
+#battleHud[hidden]{display:none!important}
+.g5-plate{position:absolute;width:min(58vw,236px);image-rendering:pixelated;user-select:none}
 .g5-plate.foe{left:0;top:0;aspect-ratio:124/16}
 .g5-plate.ally{right:0;bottom:0;aspect-ratio:120/25}
+#arUI #battleHud{top:calc(52px + env(safe-area-inset-top,0px));bottom:calc(330px + env(safe-area-inset-bottom,0px))}
 .g5-bg{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;display:block}
 .g5-name,.g5-lv,.g5-hpnum{position:absolute;font-weight:800;color:#fff;text-shadow:-1px -1px 0 #111,1px -1px 0 #111,-1px 1px 0 #111,1px 1px 0 #111,0 2px 2px rgba(0,0,0,.6);line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
 .g5-plate.foe .g5-name{left:4%;bottom:60%;font-size:clamp(12px,3.2vw,15px)}
@@ -124,7 +125,10 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .exp-fill{height:100%;width:0%;background:#38bdf8;transition:width .4s ease}
 .g-m{color:#38bdf8}.g-f{color:#f472b6}
 #battlePanel{background:rgba(13,15,20,.88);border:1px solid var(--line);border-radius:16px;padding:10px;pointer-events:auto;margin-bottom:8px}
-#battlePanel[hidden]{display:none}
+#battlePanel[hidden],#battleMainMenu[hidden],#battleMovesMenu[hidden],#battleBagMenu[hidden],#battlePartyMenu[hidden]{display:none!important}
+.sub-menu-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;gap:8px}
+.sub-back-btn{padding:5px 12px;min-height:34px;font-size:13px;font-weight:700;border-radius:999px;background:rgba(255,255,255,.1)}
+.sub-menu-title{font-size:12px;color:var(--mut);font-weight:600}
 #battleLog{font-size:13px;font-weight:600;min-height:24px;margin-bottom:8px;padding:7px 10px;border-radius:8px;background:rgba(0,0,0,.62);border:1px solid rgba(255,255,255,.16);color:#fff;text-shadow:1px 1px 0 #000}
 .g5-cmd-wrap{display:flex;flex-direction:column;align-items:center;gap:6px}
 .g5-fight-btn{position:relative;width:116px;height:108px;padding:0;border:none;background:none;display:flex;align-items:center;justify-content:center;transition:transform .1s}
@@ -140,7 +144,6 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .move-btn{text-align:left;padding:8px 10px;border-radius:12px;border-left:4px solid var(--mv-col,var(--acc));display:flex;flex-direction:column;gap:3px}
 .mv-top{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px}
 .mv-sub{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
-#arUI #battleHud{top:calc(52px + env(safe-area-inset-top,0px));bottom:calc(250px + env(safe-area-inset-bottom,0px))}
 #arUI #battlePanel{margin:0}
 </style></head>
 <body><svg width="1" height="1" style="position:fixed;left:-99px;top:-99px;pointer-events:none" aria-hidden="true"><filter id="tint" color-interpolation-filters="sRGB"><feColorMatrix id="tintM" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></svg><div id="app">
@@ -183,19 +186,19 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
    </div>
   </div>
   <div id="battleMovesMenu" hidden>
+   <div class="sub-menu-head"><button id="btnBackMoves" class="sub-back-btn">← Atrás</button><span class="sub-menu-title">Elegí un movimiento</span></div>
    <div id="battleMovesGrid" class="battle-grid"></div>
-   <div style="margin-top:6px"><button id="btnBackMoves" style="width:100%;border-radius:12px">← Volver</button></div>
   </div>
   <div id="battleBagMenu" hidden>
+   <div class="sub-menu-head"><button id="btnBackBag" class="sub-back-btn">← Atrás</button><span class="sub-menu-title">Mochila</span></div>
    <div class="battle-grid">
     <button id="btnBall" class="on">🔴 Poké Ball</button>
     <button id="btnPotion">🧪 Poción (+20 PS)</button>
    </div>
-   <div style="margin-top:6px"><button id="btnBackBag" style="width:100%;border-radius:12px">← Volver</button></div>
   </div>
   <div id="battlePartyMenu" hidden>
+   <div class="sub-menu-head"><button id="btnBackParty" class="sub-back-btn">← Atrás</button><span class="sub-menu-title">Tu equipo</span></div>
    <div id="battlePartyGrid" class="battle-grid"></div>
-   <div style="margin-top:6px"><button id="btnBackParty" style="width:100%;border-radius:12px">← Volver</button></div>
   </div>
  </div>
  <div id="trainerBar" hidden>
@@ -680,16 +683,34 @@ function measureSpriteBounds(ctx,frameW,frameH,frameCount){
 }
 
 // Convierte el GIF en una tira de cuadros (una textura) para animarlo en 3D
-async function decodeSpriteSheet(src,fallbackImgEl){
+// Decodifica GIF/PNG respetando GL_MAX_TEXTURE_SIZE y cediendo al loop WebXR para no trabar la cámara AR
+async function decodeSpriteSheet(src,mime,fallbackImgEl){
  let L=[];
+ const maxTex=R?Math.min(4096,R.capabilities.maxTextureSize||4096):4096;
  try{
   if(!("ImageDecoder" in window))throw 0;
   const buf=await (await fetch(src)).arrayBuffer();
-  const type=src.endsWith(".png")?"image/png":"image/gif";
-  const d=new ImageDecoder({data:buf,type});
+  const d=new ImageDecoder({data:buf,type:mime||"image/gif"});
   await d.tracks.ready; const n=d.tracks.selectedTrack.frameCount;
-  for(let i=0;i<n;i++){const {image}=await d.decode({frameIndex:i});L.push({b:await createImageBitmap(image),ms:Math.max(30,(image.duration||100000)/1000)});image.close()}
- }catch(e){L=[{b:await createImageBitmap(fallbackImgEl),ms:100}]}
+  // Primer cuadro para conocer ancho y limitar cantidad de frames dentro de maxTex
+  const first=await d.decode({frameIndex:0});
+  const fw=first.image.displayWidth||first.image.codedWidth||64;
+  const maxFrames=Math.max(1,Math.floor(maxTex/Math.max(1,fw)));
+  const stride=Math.max(1,Math.ceil(n/maxFrames));
+  L.push({b:await createImageBitmap(first.image),ms:Math.max(30,(first.image.duration||100000)/1000)*stride});
+  first.image.close();
+  for(let i=stride;i<n;i+=stride){
+   const {image}=await d.decode({frameIndex:i});
+   L.push({b:await createImageBitmap(image),ms:Math.max(30,(image.duration||100000)/1000)*stride});
+   image.close();
+   if(L.length%6===0)await new Promise(r=>setTimeout(r,0));
+  }
+ }catch(e){
+  if(!fallbackImgEl.complete||!fallbackImgEl.naturalWidth){
+   await new Promise(ok=>{fallbackImgEl.addEventListener("load",ok,{once:true});setTimeout(ok,600)});
+  }
+  L=[{b:await createImageBitmap(fallbackImgEl),ms:100}];
+ }
  const w=L[0].b.width,h=L[0].b.height,c=document.createElement("canvas");c.width=w*L.length;c.height=h;
  const x=c.getContext("2d",{willReadFrequently:true});x.imageSmoothingEnabled=false;L.forEach((f,i)=>x.drawImage(f.b,i*w,0));
  const bounds=measureSpriteBounds(x,w,h,L.length);
@@ -698,7 +719,7 @@ async function decodeSpriteSheet(src,fallbackImgEl){
 }
 async function loadSheet(s){
  if(s.cors===false)throw new Error("cors");
- const res=await decodeSpriteSheet(s.src,img);
+ const res=await decodeSpriteSheet(s.src,s.mime,img);
  if(tex)tex.dispose();
  tex=res.t; fr=res.frames; fi=0; ft=0;
  spr.userData.px=[res.w,res.h]; spr.userData.bounds=res.bounds;
@@ -708,7 +729,7 @@ async function loadSheet(s){
 }
 async function loadAllySheet(s){
  if(!R||!s||!s.src||s.cors===false)return;
- const res=await decodeSpriteSheet(s.src,allyImg);
+ const res=await decodeSpriteSheet(s.src,s.mime,allyImg);
  if(allyTex)allyTex.dispose();
  allyTex=res.t; allyFr=res.frames; allyFi=0; allyFt=0;
  allySpr.userData.px=[res.w,res.h]; allySpr.userData.bounds=res.bounds;
@@ -995,11 +1016,11 @@ async function findSprite(raw,shiny){
  const ids=idCandidates(raw),sd=SHOWDOWN+(shiny?"gen5ani-shiny/":"gen5ani/"),sdPng=SHOWDOWN+(shiny?"gen5-shiny/":"gen5/");
  const localDir=DIR+(shiny?"Shiny/":"");
  for(const [base,ext] of [[localDir,".gif"],[localDir,".png"],[sd,".gif"],[sdPng,".png"]])for(const id of ids){
-  try{return {id,src:await fetchGif(base+id+ext),cors:true}}catch(e){}
+  try{return {id,src:await fetchGif(base+id+ext),mime:ext===".png"?"image/png":"image/gif",cors:true}}catch(e){}
  }
  for(const [base,ext] of [[sd,".gif"],[sdPng,".png"]])for(const id of ids){   // sin permiso CORS: confirmamos con una <img> común (sirve en 2D, no en AR)
   const url=base+id+ext;
-  if(await new Promise(ok=>{const im=new Image();im.onload=()=>ok(true);im.onerror=()=>ok(false);im.src=url}))return {id,src:url,cors:false};
+  if(await new Promise(ok=>{const im=new Image();im.onload=()=>ok(true);im.onerror=()=>ok(false);im.src=url}))return {id,src:url,mime:ext===".png"?"image/png":"image/gif",cors:false};
  }
  return null;
 }
@@ -1019,6 +1040,7 @@ async function load(raw,shiny){
   id:f.id,
   name:db.name||f.id.replace(/(^|-)([a-z])/g,(m,a,b)=>a+b.toUpperCase()),
   src:f.src,
+  mime:f.mime||"image/gif",
   cors:f.cors,
   heightMeters:db.heightMeters||PokemonDB.DEFAULT_HEIGHT_M,
   weightKg:db.weightKg??PokemonDB.DEFAULT_WEIGHT_KG,
@@ -1036,7 +1058,7 @@ async function findBackSprite(raw,shiny){
  const localAni=DIR+"Back/"+(shiny?"Shiny/":""), localStatic=DIR+"Back-Static/";
  const sdAni=SHOWDOWN+(shiny?"gen5ani-back-shiny/":"gen5ani-back/"), sdPng=SHOWDOWN+(shiny?"gen5-back-shiny/":"gen5-back/");
  for(const [base,ext] of [[localAni,".gif"],[localStatic,".png"],[sdAni,".gif"],[sdPng,".png"]])for(const id of ids){
-  try{return {id,src:await fetchGif(base+id+ext),cors:true}}catch(e){}
+  try{return {id,src:await fetchGif(base+id+ext),mime:ext===".png"?"image/png":"image/gif",cors:true}}catch(e){}
  }
  return findSprite(raw,shiny);
 }
@@ -1045,7 +1067,7 @@ async function loadAlly(mon){
  if(!f)return;
  const db=await PokemonDB.getPokemon(mon.id);
  allyCurrent={
-  id:f.id, name:mon.name, src:f.src, cors:f.cors,
+  id:f.id, name:mon.name, src:f.src, mime:f.mime||"image/gif", cors:f.cors,
   heightMeters:db.heightMeters||mon.heightMeters||PokemonDB.DEFAULT_HEIGHT_M,
   weightKg:db.weightKg??mon.weightKg??PokemonDB.DEFAULT_WEIGHT_KG,
   floatHint:db.floatHint||"auto"
@@ -1053,13 +1075,14 @@ async function loadAlly(mon){
  allyImg.src=f.src; renderAlly();
  if(ses)await loadAllySheet(allyCurrent);
 }
+$("battlePanel").addEventListener("beforexrselect",e=>e.preventDefault());
 async function init(){
  battleUI=BattleUI.initBattleUI({
   onStart: async (playerMon, wildMon) => {
    battleActive=true;
    stageEl.classList.add("in-battle");
-   await load(wildMon.id, Boolean(wildMon.shiny));
-   await loadAlly(playerMon);
+   // Cargamos ambos sprites en paralelo para evitar congelamientos de la cámara AR
+   await Promise.all([load(wildMon.id, Boolean(wildMon.shiny)), loadAlly(playerMon)]);
    if(ses){
     await safeSheet();
     if(placed){
