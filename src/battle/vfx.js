@@ -127,9 +127,9 @@
     const active3D = [];
 
     const BALL_ICONS = {
-      pokeball: "assets/ui/icon-pokeball.png?v=2",
-      greatball: "assets/ui/icon-greatball.png?v=2",
-      ultraball: "assets/ui/icon-ultraball.png?v=2",
+      pokeball: "assets/ui/icon-pokeball.png?v=3",
+      greatball: "assets/ui/icon-greatball.png?v=3",
+      ultraball: "assets/ui/icon-ultraball.png?v=3",
     };
 
     const state = {
@@ -558,7 +558,7 @@
       const stage = env.stageEl;
       if (!stage) return;
       const el = document.createElement("img");
-      el.src = "assets/ui/icon-pokeball.png?v=2";
+      el.src = "assets/ui/icon-pokeball.png?v=3";
       el.className = mode === "ball-throw" ? "vfx-ball-2d throw" : "vfx-ball-2d return";
       stage.appendChild(el);
       setTimeout(() => el.remove(), mode === "ball-throw" ? 1380 : 650);
