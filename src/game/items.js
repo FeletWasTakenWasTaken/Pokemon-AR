@@ -5,9 +5,9 @@
   "use strict";
 
   const ITEMS = [
-    { id: "pokeball",    name: "Poké Ball",      price: 200,  cat: "ball",   mult: 1.0,  icon: "assets/ui/icon-pokeball.png?v=3",  desc: "Captura Pokémon salvajes (1×)." },
-    { id: "greatball",   name: "Super Ball",     price: 600,  cat: "ball",   mult: 1.5,  icon: "assets/ui/icon-greatball.png?v=3", desc: "Mayor probabilidad de captura (1.5×)." },
-    { id: "ultraball",   name: "Ultra Ball",     price: 800,  cat: "ball",   mult: 2.0,  icon: "assets/ui/icon-ultraball.png?v=3", desc: "Alta probabilidad de captura (2×)." },
+    { id: "pokeball",    name: "Poké Ball",      price: 200,  cat: "ball",   mult: 1.0,  icon: "assets/ui/icon-pokeball.png?v=4",  desc: "Captura Pokémon salvajes (1×)." },
+    { id: "greatball",   name: "Super Ball",     price: 600,  cat: "ball",   mult: 1.5,  icon: "assets/ui/icon-greatball.png?v=4", desc: "Mayor probabilidad de captura (1.5×)." },
+    { id: "ultraball",   name: "Ultra Ball",     price: 800,  cat: "ball",   mult: 2.0,  icon: "assets/ui/icon-ultraball.png?v=4", desc: "Alta probabilidad de captura (2×)." },
     { id: "potion",      name: "Poción",         price: 200,  cat: "heal",   heal: 20,   icon: "assets/ui/icon-potion.png",        desc: "Restaura 20 PS." },
     { id: "superpotion", name: "Superpoción",    price: 700,  cat: "heal",   heal: 60,   icon: "assets/ui/icon-superpotion.png",   desc: "Restaura 60 PS." },
     { id: "hyperpotion", name: "Hiperpoción",    price: 1500, cat: "heal",   heal: 120,  icon: "assets/ui/icon-hyperpotion.png",   desc: "Restaura 120 PS." },

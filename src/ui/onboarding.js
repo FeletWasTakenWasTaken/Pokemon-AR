@@ -245,7 +245,7 @@
         ? `${lead.shiny ? "✨ " : ""}${lead.name} Nv.${lead.level} (${lead.hp}/${lead.maxHp} HP)`
         : "—";
       const moneyTxt = global.GameItems.formatMoney(save.money || 0);
-      const ballsHtml = `<img class="px-ico" src="assets/ui/icon-pokeball.png?v=3" alt="">${save.bag.pokeball || 0}`;
+      const ballsHtml = `<img class="px-ico" src="assets/ui/icon-pokeball.png?v=4" alt="">${save.bag.pokeball || 0}`;
       if (tbMoney) tbMoney.textContent = moneyTxt;
       tbBalls.innerHTML = ballsHtml;
       if (arMoney) arMoney.textContent = moneyTxt;
@@ -550,7 +550,7 @@
           card.className = "dex-card" + (isCaught ? " caught" : " seen-only");
           card.innerHTML = `
             <div class="dex-badges">
-              ${isCaught ? '<img class="px-ico" src="assets/ui/icon-pokeball.png?v=3" alt="Atrapado">' : ""}
+              ${isCaught ? '<img class="px-ico" src="assets/ui/icon-pokeball.png?v=4" alt="Atrapado">' : ""}
               ${isShiny ? '<span title="Shiny">✨</span>' : ""}
             </div>
             <img class="dex-spr" src="Sprites/${isShiny ? "Shiny/" : ""}${id}.gif" alt="${niceName}" onerror="this.onerror=null;this.src='Sprites/${id}.png'">
