@@ -52,6 +52,7 @@
 
     let active = false;
     let busy = false;
+    let forcedSwitch = false;
     let playerMon = null;
     let wildMon = null;
     let aiTier = "wild";
@@ -123,7 +124,9 @@
       bagMenu.hidden = false;
     }
 
-    function showPartyMenu() {
+    function showPartyMenu(isForced = false) {
+      forcedSwitch = Boolean(isForced);
+      if (btnBackParty) btnBackParty.style.visibility = forcedSwitch ? "hidden" : "visible";
       const save = global.GameState.loadSave();
       partyGrid.innerHTML = "";
       if (save && save.party) {
@@ -133,10 +136,10 @@
           btn.className = "move-btn";
           const isCur = mon.uid === playerMon.uid;
           btn.disabled = isCur || mon.hp <= 0;
-          btn.style.setProperty("--mv-col", isCur ? "#ffc93c" : "#22c55e");
+          btn.style.setProperty("--mv-col", isCur ? "#ffc93c" : mon.hp <= 0 ? "#ef4444" : "#22c55e");
           btn.innerHTML = `
             <div class="mv-top"><b>${mon.shiny ? "✨ " : ""}${mon.name}</b><span>Nv.${mon.level}</span></div>
-            <div class="mv-sub"><span>PS ${mon.hp}/${mon.maxHp}</span><span>${isCur ? "En combate" : mon.hp <= 0 ? "Debilitado" : "Cambiar"}</span></div>
+            <div class="mv-sub"><span>PS ${mon.hp}/${mon.maxHp}</span><span>${isCur ? "En combate" : mon.hp <= 0 ? "Debilitado" : "Sacar"}</span></div>
           `;
           btn.addEventListener("beforexrselect", (e) => e.preventDefault());
           btn.onclick = () => onSwitchPokemon(mon);
@@ -151,18 +154,34 @@
 
     async function onSwitchPokemon(nextMon) {
       if (busy || !active || nextMon.uid === playerMon.uid || nextMon.hp <= 0) return;
+      const wasForced = forcedSwitch;
+      forcedSwitch = false;
       setBusy(true);
       showMainMenu();
+
+      if (!wasForced) {
+        setLog(`¡Vuelve, ${playerMon.name}!`);
+      }
+
       playerMon = nextMon;
       if (!playerMon.moves || !playerMon.moves.length || typeof playerMon.moves[0] === "string") {
         playerMon.moves = await global.BattleEngine.getMovesForPokemon(playerMon.slug, playerMon.level, playerMon.moves);
       }
       playerMon.stages = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
-      if (hooks.onSwitch) await hooks.onSwitch(playerMon);
+
+      if (hooks.onSwitch) {
+        await hooks.onSwitch(playerMon, {
+          forced: wasForced,
+          onSendLog: () => setLog(`¡Adelante, ${playerMon.name}!`),
+        });
+      }
       renderBars();
       setLog(`¡Adelante, ${playerMon.name}!`);
-      await wait(750);
-      await runWildTurn();
+      await wait(650);
+
+      if (!wasForced) {
+        await runWildTurn();
+      }
       if (active) {
         setLog(`¿Qué debería hacer ${playerMon.name}?`);
         setBusy(false);
@@ -212,7 +231,8 @@
 
     async function handleWildFainted() {
       setLog(`¡${wildMon.name} salvaje se debilitó!`);
-      await wait(800);
+      if (hooks.onFaint) await hooks.onFaint("wild");
+      else await wait(800);
       const expRes = global.BattleEngine.awardExp(playerMon, wildMon);
       const reward = global.GameState.wildMoneyReward(wildMon.level);
       global.GameState.addMoney(reward);
@@ -229,10 +249,22 @@
 
     async function handlePlayerFainted() {
       setLog(`¡${playerMon.name} se debilitó!`);
-      await wait(850);
+      if (hooks.onFaint) await hooks.onFaint("player");
+      else await wait(850);
+
+      const save = global.GameState.loadSave();
+      global.GameState.writeSave(save);
+      const hasAlive = save && save.party.some((p) => p.hp > 0);
+      if (hasAlive) {
+        setLog("Elegí tu próximo Pokémon para sacar al combate.");
+        setBusy(false);
+        showPartyMenu(true);
+        return;
+      }
+
       global.GameState.healParty();
-      setLog("Corriste al Centro Pokémon para curar a tu equipo.");
-      await wait(1000);
+      setLog("¡No te quedan Pokémon! Corriste al Centro Pokémon para curar a tu equipo.");
+      await wait(1200);
       await endBattle("lose");
     }
 
@@ -420,7 +452,7 @@
 
     btnFight.onclick = showMovesMenu;
     btnBag.onclick = showBagMenu;
-    btnParty.onclick = showPartyMenu;
+    btnParty.onclick = () => showPartyMenu(false);
     btnRun.onclick = onRun;
     btnBackMoves.onclick = showMainMenu;
     btnBackBag.onclick = showMainMenu;

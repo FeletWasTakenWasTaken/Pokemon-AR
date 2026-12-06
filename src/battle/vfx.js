@@ -84,13 +84,16 @@
 
   function createBattleVFX(env) {
     let fxGrp = null;
-    let upTex = null, downTex = null, orbTex = null;
+    let upTex = null, downTex = null, orbTex = null, ballTex = null;
     const active3D = [];
 
     const state = {
       jump: { active: false, who: "player", t: 0, dur: 0.72 },
       wildTint:   { color: [1, 1, 1], amt: 0, t: 0, dur: 0.78 },
       playerTint: { color: [1, 1, 1], amt: 0, t: 0, dur: 0.78 },
+      wildFaint:   { active: false, t: 0, dur: 0.55, done: false },
+      playerFaint: { active: false, t: 0, dur: 0.55, done: false },
+      playerRecall: { active: false, t: 0, dur: 0.34, done: false },
     };
 
     function hexToRgb01(hex) {
@@ -109,6 +112,9 @@
         upTex = makeArrowTexture(true, "#ff4d4d");
         downTex = makeArrowTexture(false, "#38bdf8");
         orbTex = makeOrbTexture();
+        ballTex = new THREE.TextureLoader().load("assets/ui/icon-pokeball.png");
+        ballTex.magFilter = ballTex.minFilter = THREE.NearestFilter;
+        ballTex.generateMipmaps = false;
       }
       return true;
     }
@@ -242,6 +248,111 @@
       setTimeout(() => el.classList.remove(cls), 740);
     }
 
+    function resetSpriteFx(who) {
+      if (who === "wild") {
+        state.wildFaint = { active: false, t: 0, dur: 0.55, done: false };
+        if (env.wildImg) { env.wildImg.style.clipPath = ""; env.wildImg.style.transform = ""; env.wildImg.style.opacity = ""; }
+      } else {
+        state.playerFaint = { active: false, t: 0, dur: 0.55, done: false };
+        state.playerRecall = { active: false, t: 0, dur: 0.34, done: false };
+        if (env.allyImg) { env.allyImg.style.clipPath = ""; env.allyImg.style.transform = ""; env.allyImg.style.opacity = ""; env.allyImg.style.filter = "url(#tint)"; }
+      }
+    }
+
+    async function playFaint(who) {
+      const slot = who === "wild" ? state.wildFaint : state.playerFaint;
+      slot.active = true; slot.t = 0; slot.dur = 0.55; slot.done = false;
+      const imgEl = who === "wild" ? env.wildImg : env.allyImg;
+      if (imgEl && !env.isInAR()) {
+        imgEl.style.transition = "transform 0.52s ease-in, clip-path 0.52s ease-in";
+        imgEl.style.clipPath = "inset(0 0 100% 0)";
+        imgEl.style.transform = "translateY(100%)";
+      }
+      await new Promise((r) => setTimeout(r, 580));
+      slot.done = true;
+      if (imgEl && !env.isInAR()) {
+        imgEl.style.transition = "";
+      }
+    }
+
+    function spawnBall3D(fromPos, toPos, mode) {
+      if (!ensure3D()) return;
+      const geo = new THREE.PlaneGeometry(0.14, 0.14);
+      const mat = new THREE.MeshBasicMaterial({
+        map: ballTex, transparent: true, opacity: 1, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+      });
+      const m = new THREE.Mesh(geo, mat);
+      m.renderOrder = 6;
+      m.position.copy(fromPos);
+      fxGrp.add(m);
+      active3D.push({
+        kind: mode, // "ball-throw" or "ball-return"
+        obj: m, mats: [mat], geos: [geo],
+        start: fromPos.clone(), end: toPos.clone(),
+        age: 0, life: mode === "ball-throw" ? 0.78 : 0.38,
+      });
+    }
+
+    function spawnBall2D(mode) {
+      const stage = env.stageEl;
+      if (!stage) return;
+      const el = document.createElement("img");
+      el.src = "assets/ui/icon-pokeball.png";
+      el.className = mode === "ball-throw" ? "vfx-ball-2d throw" : "vfx-ball-2d return";
+      stage.appendChild(el);
+      setTimeout(() => el.remove(), mode === "ball-throw" ? 800 : 420);
+    }
+
+    // Retirar Pokémon: se vuelve blanco, se encoge y sale la Poké Ball de vuelta al jugador
+    async function playRecall() {
+      const inAR = env.isInAR();
+      const allyGrp = env.getAllyGrp();
+      const camPos = env.getCamPos ? env.getCamPos() : null;
+      state.playerRecall = { active: true, t: 0, dur: 0.34, done: false };
+      if (!inAR && env.allyImg) {
+        env.allyImg.style.transition = "transform 0.32s ease-in, filter 0.15s";
+        env.allyImg.style.filter = "brightness(4) saturate(0)";
+        env.allyImg.style.transform = "scale(0.05)";
+      }
+      await new Promise((r) => setTimeout(r, 340));
+      state.playerRecall.done = true;
+      if (inAR && allyGrp) {
+        const from = allyGrp.position.clone().add(new THREE.Vector3(0, 0.2, 0));
+        const to = camPos
+          ? new THREE.Vector3(camPos.x, camPos.y - 0.25, camPos.z)
+          : from.clone().add(new THREE.Vector3(0, 0.3, 1.2));
+        spawnBall3D(from, to, "ball-return");
+      } else {
+        spawnBall2D("ball-return");
+      }
+      await new Promise((r) => setTimeout(r, 390));
+      if (!inAR && env.allyImg) {
+        env.allyImg.style.transition = "";
+        env.allyImg.style.opacity = "0";
+      }
+    }
+
+    // Enviar Pokémon: lanza Poké Ball → se agita → destello → libera sprite
+    async function playSendOut(onRelease) {
+      const inAR = env.isInAR();
+      const allyGrp = env.getAllyGrp();
+      const camPos = env.getCamPos ? env.getCamPos() : null;
+      if (inAR && allyGrp) {
+        const to = allyGrp.position.clone().add(new THREE.Vector3(0, 0.08, 0));
+        const from = camPos
+          ? new THREE.Vector3(camPos.x, camPos.y - 0.25, camPos.z)
+          : to.clone().add(new THREE.Vector3(0, 0.4, 1.1));
+        spawnBall3D(from, to, "ball-throw");
+      } else {
+        spawnBall2D("ball-throw");
+      }
+      // Espera vuelo + agitación de la Poké Ball antes de liberar al Pokémon
+      await new Promise((r) => setTimeout(r, 760));
+      resetSpriteFx("player");
+      if (typeof onRelease === "function") onRelease();
+      setTint("player", "#ffffff", 0.75, 0.26);
+    }
+
     async function playMove({ who, move, hit, damage }) {
       const foeWho = who === "player" ? "wild" : "player";
       const inAR = env.isInAR();
@@ -348,13 +459,55 @@
           if (camPos) {
             it.obj.rotation.y = Math.atan2(camPos.x - it.obj.position.x, camPos.z - it.obj.position.z);
           }
+        } else if (it.kind === "ball-throw") {
+          // 0..0.48: arco parabólico desde el jugador al piso; 0.48..1.0: se agita antes de abrirse
+          if (u < 0.48) {
+            const p = u / 0.48;
+            it.obj.position.lerpVectors(it.start, it.end, p);
+            it.obj.position.y += Math.sin(p * Math.PI) * 0.42;
+            it.obj.rotation.z = p * Math.PI * 2;
+          } else {
+            const p = (u - 0.48) / 0.52;
+            it.obj.position.copy(it.end);
+            it.obj.position.y += Math.abs(Math.sin(p * Math.PI * 3)) * 0.04;
+            it.obj.rotation.z = Math.sin(p * Math.PI * 5) * 0.45;
+            if (p > 0.8) it.mats[0].opacity = (1 - (p - 0.8) / 0.2);
+          }
+          if (camPos) {
+            it.obj.rotation.y = Math.atan2(camPos.x - it.obj.position.x, camPos.z - it.obj.position.z);
+          }
+        } else if (it.kind === "ball-return") {
+          it.obj.position.lerpVectors(it.start, it.end, u);
+          it.obj.position.y += Math.sin(u * Math.PI) * 0.28;
+          it.obj.rotation.z = -u * Math.PI * 3;
+          it.mats[0].opacity = u > 0.75 ? (1 - (u - 0.75) / 0.25) : 1;
+          if (camPos) {
+            it.obj.rotation.y = Math.atan2(camPos.x - it.obj.position.x, camPos.z - it.obj.position.z);
+          }
         }
       }
 
-      return { wildJumpOffset, allyJumpOffset };
+      // Compute faint clip & recall shrink/flash states
+      let wildClipY = 0, allyClipY = 0, allyRecallScale = 1, allyRecallFlash = 0;
+      if (state.wildFaint.active) {
+        state.wildFaint.t = Math.min(state.wildFaint.dur, state.wildFaint.t + dt);
+        wildClipY = state.wildFaint.t / state.wildFaint.dur;
+      }
+      if (state.playerFaint.active) {
+        state.playerFaint.t = Math.min(state.playerFaint.dur, state.playerFaint.t + dt);
+        allyClipY = state.playerFaint.t / state.playerFaint.dur;
+      }
+      if (state.playerRecall.active) {
+        state.playerRecall.t = Math.min(state.playerRecall.dur, state.playerRecall.t + dt);
+        const rU = state.playerRecall.t / state.playerRecall.dur;
+        allyRecallScale = Math.max(0.01, 1 - rU);
+        allyRecallFlash = 1;
+      }
+
+      return { wildJumpOffset, allyJumpOffset, wildClipY, allyClipY, allyRecallScale, allyRecallFlash };
     }
 
-    return { playMove, update3D, getBeamColors };
+    return { playMove, playFaint, playRecall, playSendOut, resetSpriteFx, update3D, getBeamColors };
   }
 
   global.BattleVFX = { createBattleVFX, getBeamColors, TYPE_BEAM_COLORS };

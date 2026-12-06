@@ -136,6 +136,11 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .vfx-arrow-2d.down{color:#38bdf8;top:0%;animation:arrowDown .92s ease-out forwards}
 @keyframes arrowUp{0%{transform:translateY(0);opacity:0}18%{opacity:1}100%{transform:translateY(-62px);opacity:0}}
 @keyframes arrowDown{0%{transform:translateY(0);opacity:0}18%{opacity:1}100%{transform:translateY(62px);opacity:0}}
+.vfx-ball-2d{position:absolute;width:34px;height:34px;image-rendering:pixelated;pointer-events:none;z-index:16;transform:translate(-50%,-50%)}
+.vfx-ball-2d.throw{left:6%;top:96%;animation:ballThrow2D .78s ease-out forwards}
+.vfx-ball-2d.return{left:28%;top:72%;animation:ballReturn2D .38s ease-in forwards}
+@keyframes ballThrow2D{0%{left:4%;top:96%;transform:translate(-50%,-50%) rotate(0deg)}45%{left:28%;top:54%;transform:translate(-50%,-50%) rotate(320deg)}60%{left:28%;top:76%;transform:translate(-50%,-50%) rotate(360deg)}72%{left:28%;top:74%;transform:translate(-50%,-50%) rotate(382deg)}84%{left:28%;top:76%;transform:translate(-50%,-50%) rotate(340deg)}100%{left:28%;top:76%;transform:translate(-50%,-50%) scale(1.3);opacity:0}}
+@keyframes ballReturn2D{0%{left:28%;top:72%;transform:translate(-50%,-50%) scale(.9) rotate(0deg);opacity:1}100%{left:4%;top:96%;transform:translate(-50%,-50%) scale(1.1) rotate(-360deg);opacity:0}}
 /* ---- Modal de Mochila y Equipo en Menú Principal ---- */
 #menuModal{position:fixed;inset:0;z-index:45;background:rgba(9,11,16,.92);backdrop-filter:blur(8px);display:none;overflow-y:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 14px calc(24px + env(safe-area-inset-bottom,0px))}
 #menuModal.open{display:flex;justify-content:center;align-items:flex-start}
@@ -296,11 +301,11 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/type-chart.js"></script>
 <script src="src/battle/ai.js"></script>
 <script src="src/battle/engine.js"></script>
-<script src="src/battle/vfx.js?v=2"></script>
+<script src="src/battle/vfx.js?v=3"></script>
 <script src="src/game/items.js"></script>
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=2"></script>
-<script src="src/ui/battle-ui.js?v=6"></script>
+<script src="src/ui/battle-ui.js?v=7"></script>
 <script src="src/ui/onboarding.js?v=6"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
@@ -418,6 +423,7 @@ const allySheets={front:null,back:null,side:"back"};
 const battleFx={playerLunge:0,wildLunge:0,playerHit:0,wildHit:0};
 const BATTLE_DIST_M=2.0; // Distancia real en metros entre tu Pokémon y el Pokémon salvaje en AR
 const dropAnim={active:false,phase:"idle",t:0,y:0,vy:0,startY:0,squashT:0,squashAmt:0,landed:false};
+const allyDropAnim={active:false,phase:"idle",t:0,y:0,vy:0,startY:0,squashT:0,squashAmt:0};
 const gridFade={active:false,t:0,dur:1.0};
 let arScaleMul=1; // 1.0 = escala 1:1 real según altura de pokemondb.net
 // Estimación métrica del terreno detectado en AR (1 unidad WebXR = 1 metro real calibrado por ARCore)
@@ -488,7 +494,7 @@ function initGL(){
  shd=new THREE.Mesh(flat(new THREE.PlaneGeometry(1,1)),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,
   map:cTex(128,128,x=>{const g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,"#000");g.addColorStop(.55,"#000");g.addColorStop(1,"rgba(0,0,0,0)");x.fillStyle=g;x.fillRect(0,0,128,128)})}));
  shd.renderOrder=2;
- // Helper para crear material shader con gradiente de luz de 4 esquinas (+ tinte de VFX/golpe)
+ // Helper para crear material shader con gradiente de luz de 4 esquinas (+ tinte VFX + recorte al piso al debilitarse)
  const makeLitSpriteMat=()=>new THREE.ShaderMaterial({
   uniforms:{
    tMap:{value:null},
@@ -498,6 +504,7 @@ function initGL(){
    uBL:{value:lcQ.bl},
    uBR:{value:lcQ.br},
    uFlash:{value:0},
+   uClipY:{value:0},
    uTintColor:{value:new THREE.Color(1,1,1)},
    uTintAmt:{value:0}
   },
@@ -506,9 +513,10 @@ function initGL(){
    uniform sampler2D tMap;
    uniform vec2 uFrame;
    uniform vec3 uTL,uTR,uBL,uBR,uTintColor;
-   uniform float uFlash,uTintAmt;
+   uniform float uFlash,uClipY,uTintAmt;
    varying vec2 vUv;
    void main(){
+    if(vUv.y<uClipY)discard;
     vec4 c=texture2D(tMap,vec2(uFrame.x+vUv.x*uFrame.y,vUv.y));
     if(c.a<0.5)discard;
     vec3 topC=mix(uTL,uTR,vUv.x);
@@ -592,12 +600,13 @@ function dustSpecForWeight(kg,visW,targetH){
   squash:.05+s*.14
  };
 }
-function spawnLandingDust(kg,visW,targetH){
+function spawnLandingDust(kg,visW,targetH,originOffset){
  if(!dustGrp||!dustTex)return 0;
  const spec=dustSpecForWeight(kg,visW,targetH);
  if(!spec)return 0;
  const base=pickDustBaseColor(groundRGB);
  const ringR=Math.max(.05,visW*.28);
+ const ox=originOffset?originOffset.x:0, oz=originOffset?originOffset.z:0;
  for(let i=0;i<spec.count;i++){
   const ang=(i/spec.count)*Math.PI*2+(Math.random()-.5)*.45;
   const spd=spec.speed*(.65+Math.random()*.65);
@@ -611,7 +620,7 @@ function spawnLandingDust(kg,visW,targetH){
   const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat);
   m.renderOrder=4;
   const sz=spec.size*(.7+Math.random()*.65);
-  m.position.set(Math.cos(ang)*ringR,sz*.35,Math.sin(ang)*ringR);
+  m.position.set(ox+Math.cos(ang)*ringR,sz*.35,oz+Math.sin(ang)*ringR);
   m.scale.set(sz*.65,sz*.65,1);
   dustGrp.add(m);
   dustList.push({
@@ -660,6 +669,16 @@ function triggerEntryDrop(){
  dropAnim.active=true; dropAnim.phase="hang"; dropAnim.t=0;
  dropAnim.startY=startY; dropAnim.y=startY; dropAnim.vy=0;
  dropAnim.squashT=0; dropAnim.squashAmt=0; dropAnim.landed=false;
+}
+function triggerAllyDrop(){
+ const ab=allySpr&&allySpr.userData&&allySpr.userData.bounds;
+ const aFlt=allyCurrent.floatHint==="yes"&&!(ab&&ab.measured&&ab.gifGrounded);
+ if(aFlt){allyDropAnim.active=false;allyDropAnim.phase="idle";allyDropAnim.y=0;return}
+ const aH=(allyCurrent.heightMeters||PokemonDB.DEFAULT_HEIGHT_M)*terrainEst.meterWorldUnit*arScaleMul;
+ const startY=Math.max(.32,Math.min(1.4,aH*.85));
+ allyDropAnim.active=true; allyDropAnim.phase="hang"; allyDropAnim.t=0;
+ allyDropAnim.startY=startY; allyDropAnim.y=startY; allyDropAnim.vy=0;
+ allyDropAnim.squashT=0; allyDropAnim.squashAmt=0;
 }
 
 // Mide los límites visibles (píxeles opacos) del sprite para que la altura real en metros
@@ -999,20 +1018,22 @@ function onFrame(t,frame){
     if(u>=1){dropAnim.active=false;dropAnim.phase="idle"}
    }
   }
-  const vfxOut=battleVFX?battleVFX.update3D(dt,lastViewerPos,grp,allyGrp,spr,allySpr):{wildJumpOffset:[0,0,0],allyJumpOffset:[0,0,0]};
+  const vfxOut=battleVFX?battleVFX.update3D(dt,lastViewerPos,grp,allyGrp,spr,allySpr):{wildJumpOffset:[0,0,0],allyJumpOffset:[0,0,0],wildClipY:0,allyClipY:0,allyRecallScale:1,allyRecallFlash:0};
   const [wJx,wJy,wJz]=vfxOut.wildJumpOffset, [aJx,aJy,aJz]=vfxOut.allyJumpOffset;
+  const wClip=vfxOut.wildClipY||0, aClip=vfxOut.allyClipY||0;
   battleFx.wildLunge=Math.max(0,battleFx.wildLunge-dt*4.5);
   battleFx.playerLunge=Math.max(0,battleFx.playerLunge-dt*4.5);
   battleFx.wildHit=Math.max(0,battleFx.wildHit-dt*3.5);
   battleFx.playerHit=Math.max(0,battleFx.playerHit-dt*3.5);
   spr.scale.set(w*sxMul,h*syMul,1);
-  spr.position.set(S["sprite.x"]*.004+wJx,footOffset+extraY+wJy+S["sprite.lift"]*.004,wJz);
+  spr.position.set(S["sprite.x"]*.004+wJx,footOffset+extraY+wJy-wClip*h+S["sprite.lift"]*.004,wJz);
+  spr.material.uniforms.uClipY.value=wClip;
   spr.material.uniforms.uFlash.value=battleFx.wildHit>.5?1:0;
   const shFactor=extraY>0?1/(1+extraY*(flt?.65:1.1)):1;
-  const sw=visW*.85*S["shadow.sx"]*shFactor;
+  const sw=visW*.85*S["shadow.sx"]*shFactor*(1-wClip);
   shd.scale.set(sw,1,sw*.55*S["shadow.sy"]);
   shd.position.set(S["shadow.x"]*.004+wJx,.003,S["shadow.y"]*.004+wJz);
-  shd.material.opacity=S["shadow.op"]*(extraY>0?Math.max(.35,shFactor):1);
+  shd.material.opacity=S["shadow.op"]*(extraY>0?Math.max(.35,shFactor):1)*(1-wClip);
   // Renderizar también a tu Pokémon (back sprite) a 2 metros en combate AR
   if(battleActive&&allyTex&&allyGrp.visible){
    if(allyFr.length>1){allyFt=Math.min(allyFt+t-(onFrame.p||t),1000);while(allyFt>=allyFr[allyFi]){allyFt-=allyFr[allyFi];allyFi=(allyFi+1)%allyFr.length}allySpr.material.uniforms.uFrame.value.set(allyFi/allyFr.length,1/allyFr.length)}
@@ -1021,17 +1042,44 @@ function onFrame(t,frame){
    const aH=(allyCurrent.heightMeters||PokemonDB.DEFAULT_HEIGHT_M)*terrainEst.meterWorldUnit*arScaleMul;
    const aMpp=aH/ab.contentH;
    const aw=apw*aMpp, ah=aph*aMpp, aFoot=-ab.bottomPad*aMpp;
-   const aFlt=allyCurrent.floatHint==="yes"&&!ab.gifGrounded;
-   const aHover=aFlt?Math.max(.18,Math.min(.75,aH*.32))+Math.sin(t*.0026+1)*.03:0;
-   allySpr.scale.set(aw,ah,1);
-   allySpr.position.set(aJx,aFoot+aHover+aJy,aJz);
-   allySpr.material.uniforms.uFlash.value=battleFx.playerHit>.5?1:0;
    const aVisW=ab.contentW*aMpp;
-   const aShF=aHover>0?1/(1+aHover*.65):1;
-   const aSw=aVisW*.85*S["shadow.sx"]*aShF;
+   const aFlt=allyCurrent.floatHint==="yes"&&!ab.gifGrounded;
+   let aExtraY=0, aSx=1, aSy=1;
+   if(aFlt){
+    aExtraY=Math.max(.18,Math.min(.75,aH*.32))+Math.sin(t*.0026+1)*.03;
+   }else if(allyDropAnim.active){
+    allyDropAnim.t+=dt;
+    if(allyDropAnim.phase==="hang"){
+     const pop=Math.min(1,allyDropAnim.t/.12);
+     aSx=.65+.35*pop; aSy=aSx; aExtraY=allyDropAnim.startY;
+     if(allyDropAnim.t>=.18){allyDropAnim.phase="fall";allyDropAnim.vy=0}
+    }else if(allyDropAnim.phase==="fall"){
+     allyDropAnim.vy+=11.5*dt;
+     allyDropAnim.y=Math.max(0,allyDropAnim.y-allyDropAnim.vy*dt);
+     aExtraY=allyDropAnim.y;
+     if(allyDropAnim.y<=0){
+      allyDropAnim.phase="squash"; allyDropAnim.squashT=0;
+      const off=allyGrp.position.clone().sub(grp.position);
+      allyDropAnim.squashAmt=spawnLandingDust(allyCurrent.weightKg,aVisW,aH,off)||.04;
+     }
+    }else if(allyDropAnim.phase==="squash"){
+     allyDropAnim.squashT+=dt;
+     const u=Math.min(1,allyDropAnim.squashT/.16);
+     const k=Math.sin(u*Math.PI)*allyDropAnim.squashAmt;
+     aSx=1+k; aSy=1-k;
+     if(u>=1){allyDropAnim.active=false;allyDropAnim.phase="idle"}
+    }
+   }
+   const rSc=vfxOut.allyRecallScale??1;
+   allySpr.scale.set(aw*aSx*rSc,ah*aSy*rSc,1);
+   allySpr.position.set(aJx,aFoot+aExtraY+aJy-aClip*ah,aJz);
+   allySpr.material.uniforms.uClipY.value=aClip;
+   allySpr.material.uniforms.uFlash.value=Math.max(battleFx.playerHit>.5?1:0,vfxOut.allyRecallFlash||0);
+   const aShF=aExtraY>0?1/(1+aExtraY*(aFlt?.65:1.1)):1;
+   const aSw=aVisW*.85*S["shadow.sx"]*aShF*(1-aClip)*rSc;
    allyShd.scale.set(aSw,1,aSw*.55*S["shadow.sy"]);
    allyShd.position.set(aJx,.003,aJz);
-   allyShd.material.opacity=S["shadow.op"]*(aHover>0?Math.max(.45,aShF):1);
+   allyShd.material.opacity=S["shadow.op"]*(aExtraY>0?Math.max(.35,aShF):1)*(1-aClip)*rSc;
   }
   if(dustList.length){
    const rs=R.xr.getReferenceSpace();
@@ -1186,6 +1234,7 @@ async function init(){
   getScene:()=>sc3,
   getWildGrp:()=>grp,
   getAllyGrp:()=>allyGrp,
+  getCamPos:()=>lastViewerPos,
   isInAR:()=>Boolean(ses&&placed),
   stageEl,
   wildSpriteEl:spriteEl,
@@ -1198,37 +1247,42 @@ async function init(){
    battleActive=true;
    stageEl.classList.add("in-battle");
    arUI.classList.add("in-battle");
-   // Transición instantánea en AR: ocultamos el sprite frontal de exploración y ponemos el back sprite en su lugar
+   battleVFX.resetSpriteFx("wild");
+   battleVFX.resetSpriteFx("player");
    const anchor=(ses&&placed)?(allyGrp.visible?allyGrp.position.clone():grp.position.clone()):null;
    if(ses&&placed){
     grp.visible=false;
-    const preBack=sheetCache.get(`${playerMon.id}|${playerMon.shiny?1:0}|back`);
-    const preFront=sheetCache.get(`${playerMon.id}|${playerMon.shiny?1:0}|front`);
-    if(preBack){
-     allyCurrent={
-      id:playerMon.id, shiny:Boolean(playerMon.shiny), name:playerMon.name, src:"", mime:"image/gif", cors:true,
-      heightMeters:playerMon.heightMeters||PokemonDB.DEFAULT_HEIGHT_M,
-      weightKg:playerMon.weightKg??PokemonDB.DEFAULT_WEIGHT_KG,
-      floatHint:"auto"
-     };
-     allySheets.back=preBack; allySheets.front=preFront||null;
-     applyAllySheet(preBack,"back");
-     positionBattleArena(anchor);
-     allyGrp.visible=true;
-    }
+    allyGrp.visible=false;
+    positionBattleArena(anchor);
+   }else{
+    allyImg.style.opacity="0";
    }
-   await Promise.all([load(wildMon.id, Boolean(wildMon.shiny)), loadAlly(playerMon)]);
+   const loadProm=Promise.all([load(wildMon.id, Boolean(wildMon.shiny)), loadAlly(playerMon)]);
+   // Lanza Poké Ball → agita → libera tu Pokémon con caída Gen 5
+   await Promise.all([
+    loadProm,
+    battleVFX.playSendOut(()=>{
+     allyImg.style.opacity="1";
+     if(ses&&placed){allyGrp.visible=Boolean(allyTex);triggerAllyDrop()}
+    })
+   ]);
    if(ses){
     await safeSheet();
     if(placed){
      positionBattleArena(anchor||allyGrp.position);
      grp.visible=true;
      allyGrp.visible=Boolean(allyTex);
+     if(!allyDropAnim.active)triggerAllyDrop();
     }
    }
   },
   onMoveFx: async (info) => {
    if(battleVFX)await battleVFX.playMove(info);
+  },
+  onFaint: async (who) => {
+   if(battleVFX)await battleVFX.playFaint(who);
+   if(who==="player"&&allyGrp)allyGrp.visible=false;
+   if(who==="wild"&&grp)grp.visible=false;
   },
   onAttack: (who) => {
    if(who==="player"){
@@ -1252,14 +1306,30 @@ async function init(){
     setTimeout(()=>img.classList.remove("hit-flash"),200);
    }
   },
-  onSwitch: async (newAlly) => {
-   await loadAlly(newAlly);
-   if(ses&&placed)allyGrp.visible=Boolean(allyTex);
+  onSwitch: async (newAlly, opts={}) => {
+   if(!opts.forced&&battleVFX){
+    await battleVFX.playRecall();
+    if(allyGrp)allyGrp.visible=false;
+   }
+   if(opts.onSendLog)opts.onSendLog();
+   allyImg.style.opacity="0";
+   const loadProm=loadAlly(newAlly);
+   await Promise.all([
+    loadProm,
+    battleVFX.playSendOut(()=>{
+     allyImg.style.opacity="1";
+     if(ses&&placed){allyGrp.visible=Boolean(allyTex);triggerAllyDrop()}
+    })
+   ]);
+   if(ses&&placed){
+    allyGrp.visible=Boolean(allyTex);
+   }
   },
   onEnd: async (reason, playerMon) => {
    battleActive=false;
    stageEl.classList.remove("in-battle");
    arUI.classList.remove("in-battle");
+   if(battleVFX){battleVFX.resetSpriteFx("wild");battleVFX.resetSpriteFx("player")}
    if(allyGrp)allyGrp.visible=false;
    if(onboardingUI)onboardingUI.refreshTrainerBar();
    if(playerMon){
