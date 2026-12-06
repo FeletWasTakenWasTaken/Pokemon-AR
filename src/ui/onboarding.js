@@ -92,9 +92,16 @@
     const tbLead = document.getElementById("tbLead");
     const tbBalls = document.getElementById("tbBalls");
     const wildBtn = document.getElementById("wildBtn");
+    const mainPartyBtn = document.getElementById("mainPartyBtn");
+    const mainBagBtn = document.getElementById("mainBagBtn");
     const myStarterBtn = document.getElementById("myStarterBtn");
     const newGameBtn = document.getElementById("newGameBtn");
     const arWildBtn = document.getElementById("arWild");
+
+    const menuModal = document.getElementById("menuModal");
+    const menuModalTitle = document.getElementById("menuModalTitle");
+    const menuModalBody = document.getElementById("menuModalBody");
+    const closeMenuModalBtn = document.getElementById("closeMenuModalBtn");
 
     let pickedRegion = null;
     let pickedStarter = null;
@@ -244,6 +251,149 @@
         banner: `${shinyTxt}¡Un ${wild.name} salvaje (Nv. ${wild.level}) apareció en ${wild.routeName}!`,
       });
     }
+
+    function closeMenuModal() {
+      menuModal.classList.remove("open");
+    }
+
+    function openBagModal() {
+      const save = global.GameState.loadSave();
+      if (!save) return;
+      menuModalTitle.textContent = "Mochila";
+      const items = [
+        { key: "pokeball", name: "Poké Ball", icon: "assets/ui/icon-pokeball.png", desc: "Lanzala en combate para capturar Pokémon salvajes.", qty: save.bag.pokeball || 0 },
+        { key: "greatball", name: "Super Ball", icon: "assets/ui/icon-greatball.png", desc: "Mayor probabilidad de captura (1.5×).", qty: save.bag.greatball || 0 },
+        { key: "potion", name: "Poción", icon: "assets/ui/icon-potion.png", desc: "Restaura 20 PS a un Pokémon de tu equipo.", qty: save.bag.potion || 0, usable: true },
+      ];
+      menuModalBody.innerHTML = "";
+      for (const it of items) {
+        const card = document.createElement("div");
+        card.className = "menu-item-card";
+        card.innerHTML = `
+          <img class="item-ico" src="${it.icon}" alt="${it.name}">
+          <div class="menu-item-info">
+            <b>${it.name} ×${it.qty}</b>
+            <small>${it.desc}</small>
+          </div>
+          <div class="menu-actions"></div>
+        `;
+        if (it.usable && it.qty > 0) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "on";
+          btn.textContent = "Usar";
+          btn.onclick = () => {
+            const injured = save.party.find((p) => p.hp < p.maxHp);
+            if (!injured) {
+              alert("Todos tus Pokémon tienen los PS al máximo.");
+              return;
+            }
+            save.bag.potion--;
+            const heal = Math.min(20, injured.maxHp - injured.hp);
+            injured.hp += heal;
+            global.GameState.writeSave(save);
+            refreshTrainerBar();
+            openBagModal();
+          };
+          card.querySelector(".menu-actions").appendChild(btn);
+        }
+        menuModalBody.appendChild(card);
+      }
+      menuModal.classList.add("open");
+    }
+
+    function openPartyModal() {
+      const save = global.GameState.loadSave();
+      if (!save) return;
+      menuModalTitle.textContent = `Tu Equipo (${save.party.length}/6)`;
+      menuModalBody.innerHTML = "";
+
+      const healAllRow = document.createElement("div");
+      healAllRow.className = "menu-actions";
+      const healBtn = document.createElement("button");
+      healBtn.type = "button";
+      healBtn.className = "on";
+      healBtn.textContent = "🏥 Curar equipo (Centro Pokémon)";
+      healBtn.onclick = () => {
+        global.GameState.healParty();
+        refreshTrainerBar();
+        openPartyModal();
+      };
+      healAllRow.appendChild(healBtn);
+      menuModalBody.appendChild(healAllRow);
+
+      save.party.forEach((mon, idx) => {
+        const ratio = Math.max(0, Math.min(1, mon.hp / Math.max(1, mon.maxHp)));
+        const col = ratio > 0.5 ? "#22c55e" : ratio > 0.2 ? "#f59e0b" : "#ef4444";
+        const moveNames = (mon.moves || []).map((m) => (typeof m === "string" ? m : m.name)).join(", ");
+        const card = document.createElement("div");
+        card.className = "menu-item-card";
+        card.innerHTML = `
+          <img class="item-ico" src="Sprites/${mon.shiny ? "Shiny/" : ""}${mon.id}.gif" alt="${mon.name}" onerror="this.onerror=null;this.src='Sprites/${mon.id}.png'">
+          <div class="menu-item-info">
+            <b>${mon.shiny ? "✨ " : ""}${mon.name} · Nv.${mon.level}${idx === 0 ? " (Líder)" : ""}</b>
+            <small>PS ${mon.hp}/${mon.maxHp} · ${moveNames || "Tackle"}</small>
+            <div class="party-mini-hp"><div style="width:${(ratio * 100).toFixed(0)}%;background:${col}"></div></div>
+          </div>
+          <div class="menu-actions"></div>
+        `;
+        const acts = card.querySelector(".menu-actions");
+        if (idx > 0) {
+          const leadBtn = document.createElement("button");
+          leadBtn.type = "button";
+          leadBtn.textContent = "Poner 1°";
+          leadBtn.onclick = () => {
+            const [picked] = save.party.splice(idx, 1);
+            save.party.unshift(picked);
+            global.GameState.writeSave(save);
+            refreshTrainerBar();
+            openPartyModal();
+            hooks.showPokemon(picked.id, picked.shiny, { silent: true });
+          };
+          acts.appendChild(leadBtn);
+        }
+        menuModalBody.appendChild(card);
+      });
+
+      if (save.box && save.box.length) {
+        const title = document.createElement("div");
+        title.style.cssText = "margin-top:8px;font-size:12px;color:var(--mut)";
+        title.textContent = `Caja PC (${save.box.length})`;
+        menuModalBody.appendChild(title);
+        save.box.forEach((mon, bIdx) => {
+          const card = document.createElement("div");
+          card.className = "menu-item-card";
+          card.innerHTML = `
+            <img class="item-ico" src="Sprites/${mon.shiny ? "Shiny/" : ""}${mon.id}.gif" alt="${mon.name}" onerror="this.onerror=null;this.src='Sprites/${mon.id}.png'">
+            <div class="menu-item-info">
+              <b>${mon.shiny ? "✨ " : ""}${mon.name} · Nv.${mon.level}</b>
+              <small>En Caja PC</small>
+            </div>
+            <div class="menu-actions"></div>
+          `;
+          if (save.party.length < 6) {
+            const moveBtn = document.createElement("button");
+            moveBtn.type = "button";
+            moveBtn.textContent = "Al equipo";
+            moveBtn.onclick = () => {
+              const [picked] = save.box.splice(bIdx, 1);
+              save.party.push(picked);
+              global.GameState.writeSave(save);
+              refreshTrainerBar();
+              openPartyModal();
+            };
+            card.querySelector(".menu-actions").appendChild(moveBtn);
+          }
+          menuModalBody.appendChild(card);
+        });
+      }
+
+      menuModal.classList.add("open");
+    }
+
+    if (closeMenuModalBtn) closeMenuModalBtn.onclick = closeMenuModal;
+    if (mainBagBtn) mainBagBtn.onclick = openBagModal;
+    if (mainPartyBtn) mainPartyBtn.onclick = openPartyModal;
 
     wildBtn.onclick = triggerWildEncounter;
     if (arWildBtn) arWildBtn.onclick = triggerWildEncounter;

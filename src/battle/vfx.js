@@ -1,9 +1,9 @@
 /**
  * Battle Move VFX Engine (works in both 3D WebXR AR and 2D Stage).
- * - Physical: parabolic jump & strike toward defender
- * - Special: dual-color type-themed energy beam + light type tint on defender
- * - Buff: rising pixel arrows (↑) + light red tint
- * - Debuff: falling pixel arrows (↓) + light blue tint
+ * - Physical: parabolic jump & strike toward defender (~0.72s)
+ * - Special: multi-particle dual-color energy stream + impact burst + type tint (~0.90s)
+ * - Buff: rising pixel arrows (↑) + light red tint (~0.95s)
+ * - Debuff: falling pixel arrows (↓) + light blue tint (~0.95s)
  */
 (function (global) {
   "use strict";
@@ -59,17 +59,38 @@
     return t;
   }
 
+  function makeOrbTexture() {
+    const c = document.createElement("canvas");
+    c.width = 16; c.height = 16;
+    const x = c.getContext("2d");
+    x.clearRect(0, 0, 16, 16);
+    const fillCircle = (r, col) => {
+      x.fillStyle = col;
+      for (let py = 0; py < 16; py++) {
+        for (let px = 0; px < 16; px++) {
+          const dx = px - 7.5, dy = py - 7.5;
+          if (dx * dx + dy * dy <= r * r) x.fillRect(px, py, 1, 1);
+        }
+      }
+    };
+    fillCircle(6.8, "rgba(255,255,255,0.45)");
+    fillCircle(4.8, "rgba(255,255,255,0.85)");
+    fillCircle(2.6, "#ffffff");
+    const t = new THREE.CanvasTexture(c);
+    t.magFilter = t.minFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    return t;
+  }
+
   function createBattleVFX(env) {
     let fxGrp = null;
-    let upTex = null, downTex = null;
+    let upTex = null, downTex = null, orbTex = null;
     const active3D = [];
 
     const state = {
-      // Physical jump animation state (0..1)
-      jump: { active: false, who: "player", t: 0, dur: 0.42 },
-      // Tint state for wild & player sprites (used in AR shader)
-      wildTint:   { color: [1, 1, 1], amt: 0, t: 0, dur: 0.5 },
-      playerTint: { color: [1, 1, 1], amt: 0, t: 0, dur: 0.5 },
+      jump: { active: false, who: "player", t: 0, dur: 0.72 },
+      wildTint:   { color: [1, 1, 1], amt: 0, t: 0, dur: 0.78 },
+      playerTint: { color: [1, 1, 1], amt: 0, t: 0, dur: 0.78 },
     };
 
     function hexToRgb01(hex) {
@@ -87,6 +108,7 @@
       if (!upTex) {
         upTex = makeArrowTexture(true, "#ff4d4d");
         downTex = makeArrowTexture(false, "#38bdf8");
+        orbTex = makeOrbTexture();
       }
       return true;
     }
@@ -98,64 +120,69 @@
       slot.t = 0;
       slot.dur = dur;
 
-      // 2D tint feedback
       const imgEl = targetWho === "wild" ? env.wildImg : env.allyImg;
       if (imgEl) {
-        imgEl.style.filter = `url(#tint) drop-shadow(0 0 8px ${hex})`;
-        imgEl.style.boxShadow = "none";
+        imgEl.style.filter = `url(#tint) drop-shadow(0 0 10px ${hex})`;
         setTimeout(() => {
           imgEl.style.filter = "url(#tint)";
         }, Math.round(dur * 1000));
       }
     }
 
-    function spawnBeam3D(fromPos, toPos, colors) {
+    // Rayo formado por 28 partículas energéticas bicolores que viajan en ráfaga + chispas al impactar
+    function spawnParticleBeam3D(fromPos, toPos, colors) {
       if (!ensure3D()) return;
       const start = fromPos.clone().add(new THREE.Vector3(0, 0.35, 0));
       const end = toPos.clone().add(new THREE.Vector3(0, 0.35, 0));
-      const dir = end.clone().sub(start);
-      const len = Math.max(0.2, dir.length());
-      const mid = start.clone().add(end).multiplyScalar(0.5);
-
-      const outerGeo = new THREE.CylinderGeometry(0.055, 0.055, len, 8, 1, true);
-      const outerMat = new THREE.MeshBasicMaterial({
-        color: colors[0], transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide,
-      });
-      const innerGeo = new THREE.CylinderGeometry(0.026, 0.026, len, 8, 1, true);
-      const innerMat = new THREE.MeshBasicMaterial({
-        color: colors[1], transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide,
-      });
-      const beam = new THREE.Group();
-      beam.add(new THREE.Mesh(outerGeo, outerMat), new THREE.Mesh(innerGeo, innerMat));
-      beam.position.copy(mid);
-      beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-      beam.renderOrder = 5;
-      fxGrp.add(beam);
-      active3D.push({ kind: "beam", obj: beam, mats: [outerMat, innerMat], geos: [outerGeo, innerGeo], age: 0, life: 0.44 });
+      const count = 28;
+      for (let i = 0; i < count; i++) {
+        const colHex = i % 2 === 0 ? colors[0] : colors[1];
+        const sz = (i % 3 === 0 ? 0.14 : 0.095) * (0.85 + Math.random() * 0.4);
+        const geo = new THREE.PlaneGeometry(sz, sz);
+        const mat = new THREE.MeshBasicMaterial({
+          map: orbTex, color: colHex, transparent: true, opacity: 0.95,
+          depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+        });
+        const m = new THREE.Mesh(geo, mat);
+        m.renderOrder = 5;
+        m.visible = false;
+        fxGrp.add(m);
+        active3D.push({
+          kind: "beam-part", obj: m, mats: [mat], geos: [geo],
+          start: start.clone(), end: end.clone(),
+          swirlAng: Math.random() * Math.PI * 2,
+          swirlRad: 0.03 + Math.random() * 0.075,
+          age: -(i / count) * 0.42,
+          life: 0.48 + Math.random() * 0.14,
+        });
+      }
     }
 
     function spawnArrows3D(anchorPos, isBuff) {
       if (!ensure3D()) return;
       const tex = isBuff ? upTex : downTex;
-      for (let i = 0; i < 6; i++) {
-        const ang = (i / 6) * Math.PI * 2 + Math.random() * 0.4;
-        const r = 0.16 + Math.random() * 0.14;
-        const geo = new THREE.PlaneGeometry(0.11, 0.11);
-        const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + Math.random() * 0.35;
+        const r = 0.16 + Math.random() * 0.16;
+        const geo = new THREE.PlaneGeometry(0.12, 0.12);
+        const mat = new THREE.MeshBasicMaterial({
+          map: tex, transparent: true, opacity: 0.95,
+          depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+        });
         const m = new THREE.Mesh(geo, mat);
         m.renderOrder = 5;
-        const y0 = isBuff ? 0.08 + Math.random() * 0.15 : 0.55 + Math.random() * 0.2;
+        const y0 = isBuff ? 0.06 + Math.random() * 0.18 : 0.62 + Math.random() * 0.22;
         m.position.set(anchorPos.x + Math.cos(ang) * r, anchorPos.y + y0, anchorPos.z + Math.sin(ang) * r);
         fxGrp.add(m);
         active3D.push({
           kind: "arrow", obj: m, mats: [mat], geos: [geo],
-          vy: isBuff ? 0.65 : -0.65,
-          age: -i * 0.04, life: 0.62,
+          vy: isBuff ? 0.58 : -0.58,
+          age: -i * 0.055, life: 0.88,
         });
       }
     }
 
-    function spawnBeam2D(who, colors) {
+    function spawnParticleBeam2D(who, colors) {
       const stage = env.stageEl;
       if (!stage) return;
       const fromEl = who === "player" ? env.allySpriteEl : env.wildSpriteEl;
@@ -168,32 +195,40 @@
       const y1 = fr.top + fr.height * 0.45 - sr.top;
       const x2 = tr.left + tr.width / 2 - sr.left;
       const y2 = tr.top + tr.height * 0.45 - sr.top;
-      const dist = Math.hypot(x2 - x1, y2 - y1);
-      const ang = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
 
-      const beam = document.createElement("div");
-      beam.className = "vfx-beam-2d";
-      beam.style.left = x1 + "px";
-      beam.style.top = y1 + "px";
-      beam.style.width = dist + "px";
-      beam.style.transform = `translateY(-50%) rotate(${ang}deg)`;
-      beam.style.background = `linear-gradient(180deg, ${colors[0]} 0%, ${colors[1]} 50%, ${colors[0]} 100%)`;
-      beam.style.boxShadow = `0 0 14px ${colors[0]}, 0 0 6px ${colors[1]}`;
-      stage.appendChild(beam);
-      setTimeout(() => beam.remove(), 440);
+      const count = 24;
+      for (let i = 0; i < count; i++) {
+        const p = document.createElement("span");
+        p.className = "vfx-orb-2d";
+        const col = i % 2 === 0 ? colors[0] : colors[1];
+        const sz = i % 3 === 0 ? 15 : 10;
+        const jx = (Math.random() - 0.5) * 26;
+        const jy = (Math.random() - 0.5) * 26;
+        p.style.width = sz + "px";
+        p.style.height = sz + "px";
+        p.style.left = x1 + "px";
+        p.style.top = y1 + "px";
+        p.style.background = col;
+        p.style.boxShadow = `0 0 8px ${col}`;
+        p.style.setProperty("--dx", (x2 - x1 + jx) + "px");
+        p.style.setProperty("--dy", (y2 - y1 + jy) + "px");
+        p.style.animationDelay = Math.round((i / count) * 380) + "ms";
+        stage.appendChild(p);
+        setTimeout(() => p.remove(), 980);
+      }
     }
 
     function spawnArrows2D(targetWho, isBuff) {
       const host = targetWho === "wild" ? env.wildSpriteEl : env.allySpriteEl;
       if (!host) return;
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 8; i++) {
         const el = document.createElement("span");
         el.className = isBuff ? "vfx-arrow-2d up" : "vfx-arrow-2d down";
         el.textContent = isBuff ? "▲" : "▼";
-        el.style.left = (15 + (i * 14)) + "%";
-        el.style.animationDelay = (i * 55) + "ms";
+        el.style.left = (10 + i * 11) + "%";
+        el.style.animationDelay = (i * 65) + "ms";
         host.appendChild(el);
-        setTimeout(() => el.remove(), 760);
+        setTimeout(() => el.remove(), 1100);
       }
     }
 
@@ -204,7 +239,7 @@
       el.classList.remove(cls);
       void el.offsetWidth;
       el.classList.add(cls);
-      setTimeout(() => el.classList.remove(cls), 440);
+      setTimeout(() => el.classList.remove(cls), 740);
     }
 
     async function playMove({ who, move, hit, damage }) {
@@ -214,27 +249,24 @@
       const allyGrp = env.getAllyGrp();
 
       if (move.cat === "physical") {
-        // Salto parabólico y golpe
-        state.jump = { active: true, who, t: 0, dur: 0.42 };
+        state.jump = { active: true, who, t: 0, dur: 0.72 };
         if (!inAR) triggerPhysical2D(who);
-        await new Promise((r) => setTimeout(r, 220));
-        if (hit && damage > 0) setTint(foeWho, "#ffffff", 0.65, 0.22);
-        await new Promise((r) => setTimeout(r, 220));
+        await new Promise((r) => setTimeout(r, 380));
+        if (hit && damage > 0) setTint(foeWho, "#ffffff", 0.65, 0.32);
+        await new Promise((r) => setTimeout(r, 380));
       } else if (move.cat === "special") {
-        // Rayo bicolor del tipo del movimiento + tinte suave al defensor
         const colors = getBeamColors(move.type);
         if (inAR && wildGrp && allyGrp) {
           const fromPos = who === "player" ? allyGrp.position : wildGrp.position;
           const toPos = who === "player" ? wildGrp.position : allyGrp.position;
-          spawnBeam3D(fromPos, toPos, colors);
+          spawnParticleBeam3D(fromPos, toPos, colors);
         } else {
-          spawnBeam2D(who, colors);
+          spawnParticleBeam2D(who, colors);
         }
-        await new Promise((r) => setTimeout(r, 140));
-        if (hit && damage > 0) setTint(foeWho, colors[0], 0.42, 0.52);
-        await new Promise((r) => setTimeout(r, 320));
+        await new Promise((r) => setTimeout(r, 340));
+        if (hit && damage > 0) setTint(foeWho, colors[0], 0.44, 0.78);
+        await new Promise((r) => setTimeout(r, 560));
       } else if (move.statEffect) {
-        // Buff (flechas arriba + rojo) o Debuff (flechas abajo + azul)
         const isBuff = move.statEffect.delta > 0;
         const targetWho = move.statEffect.target === "self" ? who : foeWho;
         const tintHex = isBuff ? "#ef4444" : "#3b82f6";
@@ -244,32 +276,30 @@
         } else {
           spawnArrows2D(targetWho, isBuff);
         }
-        setTint(targetWho, tintHex, 0.36, 0.65);
-        await new Promise((r) => setTimeout(r, 460));
+        setTint(targetWho, tintHex, 0.38, 0.92);
+        await new Promise((r) => setTimeout(r, 780));
       }
     }
 
     function update3D(dt, camPos, wildGrp, allyGrp, wildSpr, allySpr) {
-      // 1. Update physical jump offset (world-space vector from attacker toward defender)
       let wildJumpOffset = [0, 0, 0];
       let allyJumpOffset = [0, 0, 0];
       if (state.jump.active) {
         state.jump.t += dt;
         const u = Math.min(1, state.jump.t / state.jump.dur);
-        const strike = u < 0.55 ? u / 0.55 : (1 - u) / 0.45;
-        const arcY = Math.sin(u * Math.PI) * 0.38;
+        const strike = u < 0.52 ? u / 0.52 : (1 - u) / 0.48;
+        const arcY = Math.sin(u * Math.PI) * 0.42;
         if (wildGrp && allyGrp) {
           const from = state.jump.who === "player" ? allyGrp.position : wildGrp.position;
           const to = state.jump.who === "player" ? wildGrp.position : allyGrp.position;
-          const dx = (to.x - from.x) * 0.72 * strike;
-          const dz = (to.z - from.z) * 0.72 * strike;
+          const dx = (to.x - from.x) * 0.74 * strike;
+          const dz = (to.z - from.z) * 0.74 * strike;
           if (state.jump.who === "player") allyJumpOffset = [dx, arcY, dz];
           else wildJumpOffset = [dx, arcY, dz];
         }
         if (u >= 1) state.jump.active = false;
       }
 
-      // 2. Update sprite tints (type / buff / debuff / impact)
       const applyTint = (slot, sprMesh) => {
         if (!sprMesh || !sprMesh.material || !sprMesh.material.uniforms) return;
         const u = sprMesh.material.uniforms;
@@ -287,7 +317,6 @@
       applyTint(state.wildTint, wildSpr);
       applyTint(state.playerTint, allySpr);
 
-      // 3. Update 3D beams & arrows
       for (let i = active3D.length - 1; i >= 0; i--) {
         const it = active3D[i];
         it.age += dt;
@@ -301,12 +330,18 @@
           continue;
         }
         const u = it.age / it.life;
-        if (it.kind === "beam") {
-          const pulse = 1 + Math.sin(u * Math.PI * 6) * 0.18;
-          const fade = u < 0.2 ? u / 0.2 : 1 - (u - 0.2) / 0.8;
-          it.obj.scale.set(pulse, 1, pulse);
-          it.mats[0].opacity = 0.78 * fade;
-          it.mats[1].opacity = 0.95 * fade;
+        if (it.kind === "beam-part") {
+          it.obj.position.lerpVectors(it.start, it.end, Math.min(1, u * 1.15));
+          const envRad = Math.sin(u * Math.PI) * it.swirlRad;
+          const ang = it.swirlAng + u * 9;
+          it.obj.position.x += Math.cos(ang) * envRad;
+          it.obj.position.y += Math.sin(ang) * envRad;
+          const sc = u > 0.78 ? 1 + (u - 0.78) * 3.2 : 0.7 + u * 0.5;
+          it.obj.scale.set(sc, sc, 1);
+          it.mats[0].opacity = u > 0.75 ? (1 - (u - 0.75) / 0.25) * 0.95 : 0.95;
+          if (camPos) {
+            it.obj.rotation.y = Math.atan2(camPos.x - it.obj.position.x, camPos.z - it.obj.position.z);
+          }
         } else if (it.kind === "arrow") {
           it.obj.position.y += it.vy * dt;
           it.mats[0].opacity = (1 - u) * 0.95;

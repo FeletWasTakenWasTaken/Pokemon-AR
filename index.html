@@ -124,18 +124,31 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .g5-plate.ally .g5-exp-slot{position:absolute;left:31.7%;top:88%;width:61.6%;height:9%;overflow:hidden}
 .g5-plate.ally .g5-hp-cur{right:32%;top:49%;font-size:clamp(9px,2.5vw,11px)}
 .g5-plate.ally .g5-hp-max{left:73%;top:49%;font-size:clamp(9px,2.5vw,11px)}
-/* ---- VFX 2D (salto físico, rayo especial, flechas buff/debuff) ---- */
-@keyframes jumpAlly{0%{transform:translate(-50%,-100%)}45%{transform:translate(38%,-155%)}62%{transform:translate(45%,-118%)}100%{transform:translate(-50%,-100%)}}
-@keyframes jumpWild{0%{transform:translate(-50%,-100%)}45%{transform:translate(-135%,-145%)}62%{transform:translate(-140%,-85%)}100%{transform:translate(-50%,-100%)}}
-.jump-ally{animation:jumpAlly .42s ease-in-out}
-.jump-wild{animation:jumpWild .42s ease-in-out}
-.vfx-beam-2d{position:absolute;height:14px;transform-origin:0 50%;border-radius:999px;pointer-events:none;z-index:12;animation:beamPop .44s ease-out forwards}
-@keyframes beamPop{0%{opacity:0;filter:brightness(1.8)}20%{opacity:1}80%{opacity:.95}100%{opacity:0}}
-.vfx-arrow-2d{position:absolute;font-size:16px;font-weight:700;pointer-events:none;z-index:14;text-shadow:-1px -1px 0 #111,1px -1px 0 #111,-1px 1px 0 #111,1px 1px 0 #111}
-.vfx-arrow-2d.up{color:#ff4d4d;bottom:10%;animation:arrowUp .65s ease-out forwards}
-.vfx-arrow-2d.down{color:#38bdf8;top:0%;animation:arrowDown .65s ease-out forwards}
-@keyframes arrowUp{0%{transform:translateY(0);opacity:0}20%{opacity:1}100%{transform:translateY(-54px);opacity:0}}
-@keyframes arrowDown{0%{transform:translateY(0);opacity:0}20%{opacity:1}100%{transform:translateY(54px);opacity:0}}
+/* ---- VFX 2D (salto físico, rayo de partículas especial, flechas buff/debuff) ---- */
+@keyframes jumpAlly{0%{transform:translate(-50%,-100%)}45%{transform:translate(38%,-160%)}58%{transform:translate(46%,-118%)}100%{transform:translate(-50%,-100%)}}
+@keyframes jumpWild{0%{transform:translate(-50%,-100%)}45%{transform:translate(-135%,-150%)}58%{transform:translate(-142%,-85%)}100%{transform:translate(-50%,-100%)}}
+.jump-ally{animation:jumpAlly .72s ease-in-out}
+.jump-wild{animation:jumpWild .72s ease-in-out}
+.vfx-orb-2d{position:absolute;border-radius:3px;pointer-events:none;z-index:13;opacity:0;animation:orbFly .52s ease-out forwards}
+@keyframes orbFly{0%{transform:translate(-50%,-50%) scale(.7);opacity:0}18%{opacity:1}82%{opacity:.95}100%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.45);opacity:0}}
+.vfx-arrow-2d{position:absolute;font-size:17px;font-weight:700;pointer-events:none;z-index:14;text-shadow:-1px -1px 0 #111,1px -1px 0 #111,-1px 1px 0 #111,1px 1px 0 #111}
+.vfx-arrow-2d.up{color:#ff4d4d;bottom:8%;animation:arrowUp .92s ease-out forwards}
+.vfx-arrow-2d.down{color:#38bdf8;top:0%;animation:arrowDown .92s ease-out forwards}
+@keyframes arrowUp{0%{transform:translateY(0);opacity:0}18%{opacity:1}100%{transform:translateY(-62px);opacity:0}}
+@keyframes arrowDown{0%{transform:translateY(0);opacity:0}18%{opacity:1}100%{transform:translateY(62px);opacity:0}}
+/* ---- Modal de Mochila y Equipo en Menú Principal ---- */
+#menuModal{position:fixed;inset:0;z-index:45;background:rgba(9,11,16,.92);backdrop-filter:blur(8px);display:none;overflow-y:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 14px calc(24px + env(safe-area-inset-bottom,0px))}
+#menuModal.open{display:flex;justify-content:center;align-items:flex-start}
+.menu-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.menu-item-card{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.menu-item-card img.item-ico{width:34px;height:34px;image-rendering:pixelated;object-fit:contain;flex:0 0 auto}
+.menu-item-info{flex:1 1 auto;min-width:0}
+.menu-item-info b{display:block;font-size:13px}
+.menu-item-info small{display:block;color:var(--mut);font-size:11px;margin-top:2px}
+.party-mini-hp{height:6px;background:rgba(255,255,255,.12);border-radius:999px;overflow:hidden;margin-top:4px;max-width:160px}
+.party-mini-hp>div{height:100%;background:#22c55e}
+.menu-actions{display:flex;gap:6px;flex-wrap:wrap}
+.menu-actions button{padding:5px 10px;min-height:32px;font-size:11px}
 .hp-fill{height:100%;width:100%;background:#22c55e;transition:width .35s ease,background .35s ease}
 .exp-fill{height:100%;width:0%;background:#38bdf8;transition:width .4s ease}
 .g-m{color:#38bdf8}.g-f{color:#f472b6}
@@ -224,6 +237,8 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
   <span class="tb-lead" id="tbLead">—</span>
   <span class="tb-pill" id="tbBalls">● 10</span>
   <button id="wildBtn" class="on">🔍 Buscar salvaje</button>
+  <button id="mainPartyBtn">🐾 Pokémon</button>
+  <button id="mainBagBtn">🎒 Mochila</button>
   <button id="myStarterBtn">Mi inicial</button>
   <button id="newGameBtn">Nueva partida</button>
  </div>
@@ -260,16 +275,25 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
   </div>
  </div>
 </div>
+<div id="menuModal" role="dialog" aria-modal="true" aria-label="Menú del entrenador">
+ <div class="setup-box">
+  <div class="sub-menu-head">
+   <button type="button" id="closeMenuModalBtn" class="sub-back-btn" aria-label="Cerrar"><img src="assets/ui/btn-back.png?v=2" alt="←"></button>
+   <h1 id="menuModalTitle" style="margin:0;font-size:16px">Menú</h1>
+  </div>
+  <div id="menuModalBody" class="menu-list"></div>
+ </div>
+</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="pokedex-db.js"></script>
 <script src="src/battle/type-chart.js"></script>
 <script src="src/battle/ai.js"></script>
 <script src="src/battle/engine.js"></script>
-<script src="src/battle/vfx.js"></script>
+<script src="src/battle/vfx.js?v=2"></script>
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js"></script>
 <script src="src/ui/battle-ui.js?v=4"></script>
-<script src="src/ui/onboarding.js?v=3"></script>
+<script src="src/ui/onboarding.js?v=4"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
 const img=$("img"), shadow=$("shadow"), spriteEl=$("sprite");
