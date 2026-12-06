@@ -148,6 +148,26 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .vfx-arrow-2d.down{color:#38bdf8;top:0%;animation:arrowDown .92s ease-out forwards}
 @keyframes arrowUp{0%{transform:translateY(0);opacity:0}18%{opacity:1}100%{transform:translateY(-62px);opacity:0}}
 @keyframes arrowDown{0%{transform:translateY(0);opacity:0}18%{opacity:1}100%{transform:translateY(62px);opacity:0}}
+/* ---- Animaciones 2D extra: rocas, zarpazos, colmillos, rayos, terremoto, viento, llamas ---- */
+.vfx-rock-2d{position:absolute;top:-70%;width:28px;height:28px;image-rendering:pixelated;pointer-events:none;z-index:16;opacity:0;animation:rockFall2D .56s cubic-bezier(.55,.06,.68,.19) forwards}
+@keyframes rockFall2D{0%{transform:translate(-50%,-40px) rotate(0deg);opacity:0}15%{opacity:1}82%{opacity:1}100%{transform:translate(-50%,95px) rotate(220deg);opacity:0}}
+.vfx-slash-2d{position:absolute;width:72px;height:6px;border-radius:999px;background:var(--sl-col,#fff);box-shadow:0 0 10px var(--sl-col,#fff);pointer-events:none;z-index:17;opacity:0;animation:slashCut2D .36s ease-out forwards}
+@keyframes slashCut2D{0%{transform:translate(-50%,-50%) rotate(var(--sl-ang,-38deg)) scaleX(.15);opacity:0}30%{opacity:1;transform:translate(-50%,-50%) rotate(var(--sl-ang,-38deg)) scaleX(1.15)}100%{transform:translate(-50%,-50%) rotate(var(--sl-ang,-38deg)) scaleX(1.3);opacity:0}}
+.vfx-fang-2d{position:absolute;width:62px;height:24px;pointer-events:none;z-index:17;background:var(--fg-col,#f8fafc);filter:drop-shadow(0 0 3px #000)}
+.vfx-fang-2d.top{top:10%;clip-path:polygon(0 0,22% 0,11% 100%,38% 0,62% 0,50% 85%,78% 0,100% 0,89% 100%);animation:fangTop2D .46s ease-in forwards}
+.vfx-fang-2d.bot{bottom:10%;clip-path:polygon(0 100%,22% 100%,11% 0,38% 100%,62% 100%,50% 15%,78% 100%,100% 100%,89% 0);animation:fangBot2D .46s ease-in forwards}
+@keyframes fangTop2D{0%{transform:translate(-50%,-22px);opacity:0}20%{opacity:1}60%{transform:translate(-50%,16px);opacity:1}100%{transform:translate(-50%,16px);opacity:0}}
+@keyframes fangBot2D{0%{transform:translate(-50%,22px);opacity:0}20%{opacity:1}60%{transform:translate(-50%,-16px);opacity:1}100%{transform:translate(-50%,-16px);opacity:0}}
+.vfx-bolt-2d{position:absolute;top:-55%;width:34px;height:96px;image-rendering:pixelated;pointer-events:none;z-index:17;opacity:0;animation:bolt2D .30s ease-out forwards}
+@keyframes bolt2D{0%{transform:translate(-50%,-16px) scaleY(.5);opacity:0}25%{transform:translate(-50%,10px) scaleY(1.15);opacity:1}100%{transform:translate(-50%,14px) scaleY(1);opacity:0}}
+.vfx-quake-2d{position:absolute;bottom:0;width:22px;height:22px;image-rendering:pixelated;pointer-events:none;z-index:16;opacity:0;animation:quake2D .62s ease-out forwards}
+@keyframes quake2D{0%{transform:translate(-50%,0) rotate(0deg);opacity:1}55%{transform:translate(calc(-50% + var(--qx)),var(--qy)) rotate(150deg);opacity:1}100%{transform:translate(calc(-50% + var(--qx)),10px) rotate(280deg);opacity:0}}
+.vfx-shake-2d{animation:vfxShake .46s ease-in-out}
+@keyframes vfxShake{0%,100%{transform:translate(-50%,-100%)}20%{transform:translate(calc(-50% - 8px),-100%)}40%{transform:translate(calc(-50% + 8px),-100%)}60%{transform:translate(calc(-50% - 6px),-100%)}80%{transform:translate(calc(-50% + 6px),-100%)}}
+.vfx-wind-2d{position:absolute;bottom:10%;width:14px;height:6px;border-radius:999px;pointer-events:none;z-index:16;opacity:0;animation:wind2D .72s ease-out forwards}
+@keyframes wind2D{0%{transform:translate(-20px,0) rotate(-18deg);opacity:0}25%{opacity:.95}55%{transform:translate(26px,-36px) rotate(12deg);opacity:.9}100%{transform:translate(-14px,-78px) rotate(-14deg);opacity:0}}
+.vfx-flame-2d{position:absolute;bottom:4%;width:26px;height:26px;image-rendering:pixelated;pointer-events:none;z-index:16;opacity:0;animation:flame2D .58s ease-out forwards}
+@keyframes flame2D{0%{transform:translate(-50%,0) scale(.6);opacity:0}25%{opacity:1;transform:translate(-50%,-18px) scale(1.15)}100%{transform:translate(-50%,-62px) scale(.75);opacity:0}}
 .vfx-ball-2d{position:absolute;width:34px;height:34px;image-rendering:pixelated;pointer-events:none;z-index:16;transform:translate(-50%,-50%)}
 .vfx-ball-2d.throw{left:6%;top:96%;animation:ballThrow2D 1.35s ease-out forwards}
 .vfx-ball-2d.return{left:28%;top:72%;animation:ballReturn2D .62s ease-in forwards}
@@ -398,7 +418,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/type-chart.js"></script>
 <script src="src/battle/ai.js"></script>
 <script src="src/battle/engine.js?v=5"></script>
-<script src="src/battle/vfx.js?v=9"></script>
+<script src="src/battle/vfx.js?v=10"></script>
 <script src="src/game/items.js?v=6"></script>
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=5"></script>
