@@ -226,7 +226,7 @@
       tbLead.textContent = lead
         ? `${lead.shiny ? "✨ " : ""}${lead.name} Nv.${lead.level} (${lead.hp}/${lead.maxHp} HP)`
         : "—";
-      tbBalls.textContent = `● ${save.bag.pokeball}`;
+      tbBalls.innerHTML = `<img class="px-ico" src="assets/ui/icon-pokeball.png" alt="">${save.bag.pokeball}`;
     }
 
     async function triggerWildEncounter() {

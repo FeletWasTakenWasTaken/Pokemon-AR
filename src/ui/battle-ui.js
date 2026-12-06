@@ -37,8 +37,7 @@
     const allyName = document.getElementById("allyName");
     const allyLv = document.getElementById("allyLv");
     const allyHpBar = document.getElementById("allyHpBar");
-    const allyHpCur = document.getElementById("allyHpCur");
-    const allyHpMax = document.getElementById("allyHpMax");
+    const allyHpTxt = document.getElementById("allyHpTxt");
     const allyExpBar = document.getElementById("allyExpBar");
 
     const btnFight = document.getElementById("btnFight");
@@ -64,18 +63,17 @@
     function renderBars() {
       if (!playerMon || !wildMon) return;
       foeName.innerHTML = `${wildMon.shiny ? "✨ " : ""}${wildMon.name} ${genderHtml(wildMon.gender)}`;
-      foeLv.textContent = String(wildMon.level);
+      foeLv.textContent = `Nv.${wildMon.level}`;
       const fRatio = Math.max(0, Math.min(1, wildMon.hp / Math.max(1, wildMon.maxHp)));
       foeHpBar.style.width = (fRatio * 100).toFixed(1) + "%";
       foeHpBar.style.background = hpColor(fRatio);
 
       allyName.innerHTML = `${playerMon.shiny ? "✨ " : ""}${playerMon.name} ${genderHtml(playerMon.gender)}`;
-      allyLv.textContent = String(playerMon.level);
+      allyLv.textContent = `Nv.${playerMon.level}`;
       const aRatio = Math.max(0, Math.min(1, playerMon.hp / Math.max(1, playerMon.maxHp)));
       allyHpBar.style.width = (aRatio * 100).toFixed(1) + "%";
       allyHpBar.style.background = hpColor(aRatio);
-      allyHpCur.textContent = String(playerMon.hp);
-      allyHpMax.textContent = String(playerMon.maxHp);
+      allyHpTxt.textContent = `${playerMon.hp}/${playerMon.maxHp}`;
 
       const curFloor = playerMon.level ** 3;
       const nextFloor = (playerMon.level + 1) ** 3;
@@ -85,8 +83,8 @@
       const save = global.GameState.loadSave();
       const balls = save ? save.bag.pokeball : 0;
       const pots = save ? save.bag.potion : 0;
-      btnBall.textContent = `🔴 Poké Ball (${balls})`;
-      btnPotion.textContent = `🧪 Poción (${pots})`;
+      btnBall.innerHTML = `<img class="px-ico" src="assets/ui/icon-pokeball.png" alt="">Poké Ball (${balls})`;
+      btnPotion.innerHTML = `<img class="px-ico" src="assets/ui/icon-potion.png" alt="">Poción (${pots})`;
     }
 
     function setBusy(v) {
