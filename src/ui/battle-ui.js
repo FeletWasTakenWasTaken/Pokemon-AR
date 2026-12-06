@@ -26,6 +26,9 @@
     const mainMenu = document.getElementById("battleMainMenu");
     const movesMenu = document.getElementById("battleMovesMenu");
     const movesGrid = document.getElementById("battleMovesGrid");
+    const bagMenu = document.getElementById("battleBagMenu");
+    const partyMenu = document.getElementById("battlePartyMenu");
+    const partyGrid = document.getElementById("battlePartyGrid");
 
     const foeName = document.getElementById("foeName");
     const foeLv = document.getElementById("foeLv");
@@ -34,14 +37,19 @@
     const allyName = document.getElementById("allyName");
     const allyLv = document.getElementById("allyLv");
     const allyHpBar = document.getElementById("allyHpBar");
-    const allyHpTxt = document.getElementById("allyHpTxt");
+    const allyHpCur = document.getElementById("allyHpCur");
+    const allyHpMax = document.getElementById("allyHpMax");
     const allyExpBar = document.getElementById("allyExpBar");
 
     const btnFight = document.getElementById("btnFight");
+    const btnBag = document.getElementById("btnBag");
+    const btnParty = document.getElementById("btnParty");
     const btnBall = document.getElementById("btnBall");
     const btnPotion = document.getElementById("btnPotion");
     const btnRun = document.getElementById("btnRun");
     const btnBackMoves = document.getElementById("btnBackMoves");
+    const btnBackBag = document.getElementById("btnBackBag");
+    const btnBackParty = document.getElementById("btnBackParty");
 
     let active = false;
     let busy = false;
@@ -56,17 +64,18 @@
     function renderBars() {
       if (!playerMon || !wildMon) return;
       foeName.innerHTML = `${wildMon.shiny ? "✨ " : ""}${wildMon.name} ${genderHtml(wildMon.gender)}`;
-      foeLv.textContent = `Nv.${wildMon.level}`;
+      foeLv.textContent = String(wildMon.level);
       const fRatio = Math.max(0, Math.min(1, wildMon.hp / Math.max(1, wildMon.maxHp)));
       foeHpBar.style.width = (fRatio * 100).toFixed(1) + "%";
       foeHpBar.style.background = hpColor(fRatio);
 
       allyName.innerHTML = `${playerMon.shiny ? "✨ " : ""}${playerMon.name} ${genderHtml(playerMon.gender)}`;
-      allyLv.textContent = `Nv.${playerMon.level}`;
+      allyLv.textContent = String(playerMon.level);
       const aRatio = Math.max(0, Math.min(1, playerMon.hp / Math.max(1, playerMon.maxHp)));
       allyHpBar.style.width = (aRatio * 100).toFixed(1) + "%";
       allyHpBar.style.background = hpColor(aRatio);
-      allyHpTxt.textContent = `${playerMon.hp}/${playerMon.maxHp}`;
+      allyHpCur.textContent = String(playerMon.hp);
+      allyHpMax.textContent = String(playerMon.maxHp);
 
       const curFloor = playerMon.level ** 3;
       const nextFloor = (playerMon.level + 1) ** 3;
@@ -87,7 +96,62 @@
 
     function showMainMenu() {
       movesMenu.hidden = true;
+      bagMenu.hidden = true;
+      partyMenu.hidden = true;
       mainMenu.hidden = false;
+    }
+
+    function showBagMenu() {
+      mainMenu.hidden = true;
+      movesMenu.hidden = true;
+      partyMenu.hidden = true;
+      bagMenu.hidden = false;
+    }
+
+    function showPartyMenu() {
+      const save = global.GameState.loadSave();
+      partyGrid.innerHTML = "";
+      if (save && save.party) {
+        for (const mon of save.party) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "move-btn";
+          const isCur = mon === playerMon;
+          btn.disabled = isCur || mon.hp <= 0;
+          btn.style.setProperty("--mv-col", isCur ? "#ffc93c" : "#22c55e");
+          btn.innerHTML = `
+            <div class="mv-top"><b>${mon.shiny ? "✨ " : ""}${mon.name}</b><span>Nv.${mon.level}</span></div>
+            <div class="mv-sub"><span>PS ${mon.hp}/${mon.maxHp}</span><span>${isCur ? "En combate" : mon.hp <= 0 ? "Debilitado" : "Cambiar"}</span></div>
+          `;
+          btn.addEventListener("beforexrselect", (e) => e.preventDefault());
+          btn.onclick = () => onSwitchPokemon(mon);
+          partyGrid.appendChild(btn);
+        }
+      }
+      mainMenu.hidden = true;
+      movesMenu.hidden = true;
+      bagMenu.hidden = true;
+      partyMenu.hidden = false;
+    }
+
+    async function onSwitchPokemon(nextMon) {
+      if (busy || !active || nextMon === playerMon || nextMon.hp <= 0) return;
+      setBusy(true);
+      showMainMenu();
+      playerMon = nextMon;
+      if (!playerMon.moves || !playerMon.moves.length || typeof playerMon.moves[0] === "string") {
+        playerMon.moves = await global.BattleEngine.getMovesForPokemon(playerMon.slug, playerMon.level, playerMon.moves);
+      }
+      playerMon.stages = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+      if (hooks.onSwitch) await hooks.onSwitch(playerMon);
+      renderBars();
+      setLog(`¡Adelante, ${playerMon.name}!`);
+      await wait(750);
+      await runWildTurn();
+      if (active) {
+        setLog(`¿Qué debería hacer ${playerMon.name}?`);
+        setBusy(false);
+      }
     }
 
     function showMovesMenu() {
@@ -218,6 +282,7 @@
         return;
       }
       setBusy(true);
+      showMainMenu();
       save.bag.pokeball--;
       global.GameState.writeSave(save);
       renderBars();
@@ -264,6 +329,7 @@
         return;
       }
       setBusy(true);
+      showMainMenu();
       save.bag.potion--;
       const heal = Math.min(20, playerMon.maxHp - playerMon.hp);
       playerMon.hp += heal;
@@ -328,10 +394,14 @@
     }
 
     btnFight.onclick = showMovesMenu;
+    btnBag.onclick = showBagMenu;
+    btnParty.onclick = showPartyMenu;
     btnBall.onclick = onThrowBall;
     btnPotion.onclick = onUsePotion;
     btnRun.onclick = onRun;
     btnBackMoves.onclick = showMainMenu;
+    btnBackBag.onclick = showMainMenu;
+    btnBackParty.onclick = showMainMenu;
 
     panel.querySelectorAll("button").forEach((b) =>
       b.addEventListener("beforexrselect", (e) => e.preventDefault())

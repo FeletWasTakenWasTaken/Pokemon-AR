@@ -104,26 +104,43 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .hit-flash{filter:brightness(2.4) saturate(.2)!important}
 .lunge-ally{transform:translate(-38%,-108%)!important}
 .lunge-wild{transform:translate(-62%,-92%)!important}
-#battleHud{position:absolute;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));display:flex;justify-content:space-between;gap:8px;pointer-events:none;z-index:15}
+#battleHud{position:absolute;left:0;right:0;top:calc(8px + env(safe-area-inset-top,0px));bottom:calc(168px + env(safe-area-inset-bottom,0px));pointer-events:none;z-index:15}
 #battleHud[hidden]{display:none}
-.hp-card{flex:1 1 0;max-width:240px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:7px 10px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
-.hp-head{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:13px;font-weight:700;margin-bottom:4px}
-.hp-lv{font-size:11px;color:var(--acc);font-variant-numeric:tabular-nums;white-space:nowrap}
-.g-m{color:#38bdf8}.g-f{color:#f472b6}
-.hp-track{height:8px;background:rgba(255,255,255,.12);border-radius:999px;overflow:hidden;border:1px solid rgba(255,255,255,.18)}
+.g5-plate{position:absolute;width:min(62vw,248px);image-rendering:pixelated;user-select:none}
+.g5-plate.foe{left:0;top:0;aspect-ratio:124/16}
+.g5-plate.ally{right:0;bottom:0;aspect-ratio:120/25}
+.g5-bg{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;display:block}
+.g5-name,.g5-lv,.g5-hpnum{position:absolute;font-weight:800;color:#fff;text-shadow:-1px -1px 0 #111,1px -1px 0 #111,-1px 1px 0 #111,1px 1px 0 #111,0 2px 2px rgba(0,0,0,.6);line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.g5-plate.foe .g5-name{left:4%;bottom:60%;font-size:clamp(12px,3.2vw,15px)}
+.g5-plate.foe .g5-lv{left:75.5%;bottom:60%;font-size:clamp(12px,3.1vw,14px)}
+.g5-plate.foe .g5-hp-slot{position:absolute;left:35.5%;top:55%;width:38.8%;height:16%;overflow:hidden}
+.g5-plate.ally .g5-name{left:15%;bottom:68%;font-size:clamp(12px,3.2vw,15px)}
+.g5-plate.ally .g5-lv{left:75%;bottom:68%;font-size:clamp(12px,3.1vw,14px)}
+.g5-plate.ally .g5-hp-slot{position:absolute;left:46.6%;top:34%;width:40%;height:11%;overflow:hidden}
+.g5-plate.ally .g5-exp-slot{position:absolute;left:31.7%;top:88%;width:61.6%;height:9%;overflow:hidden}
+.g5-plate.ally .g5-hp-cur{right:32%;top:49%;font-size:clamp(11px,2.8vw,13px)}
+.g5-plate.ally .g5-hp-max{left:73%;top:49%;font-size:clamp(11px,2.8vw,13px)}
 .hp-fill{height:100%;width:100%;background:#22c55e;transition:width .35s ease,background .35s ease}
-.hp-foot{display:flex;justify-content:space-between;align-items:center;margin-top:3px;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
-.exp-track{height:4px;background:rgba(255,255,255,.1);border-radius:999px;overflow:hidden;margin-top:4px}
 .exp-fill{height:100%;width:0%;background:#38bdf8;transition:width .4s ease}
-#battlePanel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;pointer-events:auto;margin-bottom:8px}
+.g-m{color:#38bdf8}.g-f{color:#f472b6}
+#battlePanel{background:rgba(13,15,20,.88);border:1px solid var(--line);border-radius:16px;padding:10px;pointer-events:auto;margin-bottom:8px}
 #battlePanel[hidden]{display:none}
-#battleLog{font-size:13px;min-height:20px;margin-bottom:8px;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid var(--line)}
+#battleLog{font-size:13px;font-weight:600;min-height:24px;margin-bottom:8px;padding:7px 10px;border-radius:8px;background:rgba(0,0,0,.62);border:1px solid rgba(255,255,255,.16);color:#fff;text-shadow:1px 1px 0 #000}
+.g5-cmd-wrap{display:flex;flex-direction:column;align-items:center;gap:6px}
+.g5-fight-btn{position:relative;width:116px;height:108px;padding:0;border:none;background:none;display:flex;align-items:center;justify-content:center;transition:transform .1s}
+.g5-fight-btn:active{transform:scale(.94)}
+.g5-fight-ball{width:100%;height:100%;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 4px 8px rgba(0,0,0,.55))}
+.g5-fight-lbl{position:absolute;width:82%;image-rendering:pixelated;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.8))}
+.g5-sub-row{width:100%;display:flex;justify-content:space-between;align-items:flex-end;gap:6px;max-width:340px}
+.g5-img-btn{flex:1 1 0;padding:0;border:none;background:none;display:flex;justify-content:center;align-items:flex-end;min-height:48px;transition:transform .1s}
+.g5-img-btn:active{transform:scale(.94)}
+.g5-img-btn img{width:100%;max-width:96px;height:auto;image-rendering:pixelated;display:block;filter:drop-shadow(0 3px 6px rgba(0,0,0,.5))}
 .battle-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .battle-grid button{border-radius:12px;min-height:42px;font-weight:600}
 .move-btn{text-align:left;padding:8px 10px;border-radius:12px;border-left:4px solid var(--mv-col,var(--acc));display:flex;flex-direction:column;gap:3px}
 .mv-top{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px}
 .mv-sub{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
-#arUI #battleHud{top:calc(54px + env(safe-area-inset-top,0px))}
+#arUI #battleHud{top:calc(52px + env(safe-area-inset-top,0px));bottom:calc(250px + env(safe-area-inset-bottom,0px))}
 #arUI #battlePanel{margin:0}
 </style></head>
 <body><svg width="1" height="1" style="position:fixed;left:-99px;top:-99px;pointer-events:none" aria-hidden="true"><filter id="tint" color-interpolation-filters="sRGB"><feColorMatrix id="tintM" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></svg><div id="app">
@@ -133,15 +150,20 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
  <div id="ground"><div id="shadow"></div><div id="sprite"><img id="img" alt="Sprite de Pokémon"></div></div>
  <div id="allyGround"><div id="allyShadow"></div><div id="allySprite"><img id="allyImg" alt="Tu Pokémon"></div></div>
  <div id="battleHud" hidden>
-  <div class="hp-card">
-   <div class="hp-head"><span id="foeName">Salvaje</span><span class="hp-lv" id="foeLv">Nv.2</span></div>
-   <div class="hp-track"><div class="hp-fill" id="foeHpBar"></div></div>
+  <div class="g5-plate foe">
+   <img class="g5-bg" src="assets/ui/hp-foe.png" alt="">
+   <span class="g5-name" id="foeName">Salvaje</span>
+   <span class="g5-lv" id="foeLv">2</span>
+   <div class="g5-hp-slot"><div class="hp-fill" id="foeHpBar"></div></div>
   </div>
-  <div class="hp-card">
-   <div class="hp-head"><span id="allyName">Compañero</span><span class="hp-lv" id="allyLv">Nv.5</span></div>
-   <div class="hp-track"><div class="hp-fill" id="allyHpBar"></div></div>
-   <div class="hp-foot"><span>PS</span><span id="allyHpTxt">20/20</span></div>
-   <div class="exp-track"><div class="exp-fill" id="allyExpBar"></div></div>
+  <div class="g5-plate ally">
+   <img class="g5-bg" src="assets/ui/hp-ally.png" alt="">
+   <span class="g5-name" id="allyName">Compañero</span>
+   <span class="g5-lv" id="allyLv">5</span>
+   <div class="g5-hp-slot"><div class="hp-fill" id="allyHpBar"></div></div>
+   <span class="g5-hpnum g5-hp-cur" id="allyHpCur">20</span>
+   <span class="g5-hpnum g5-hp-max" id="allyHpMax">20</span>
+   <div class="g5-exp-slot"><div class="exp-fill" id="allyExpBar"></div></div>
   </div>
  </div>
  <div id="msg" role="status"></div>
@@ -149,15 +171,31 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <div id="dock">
  <div id="battlePanel" hidden>
   <div id="battleLog">¡Comienza el combate!</div>
-  <div id="battleMainMenu" class="battle-grid">
-   <button id="btnFight" class="on">⚔️ Luchar</button>
-   <button id="btnBall">🔴 Poké Ball</button>
-   <button id="btnPotion">🧪 Poción</button>
-   <button id="btnRun">🏃 Huir</button>
+  <div id="battleMainMenu" class="g5-cmd-wrap">
+   <button id="btnFight" class="g5-fight-btn" aria-label="Luchar">
+    <img class="g5-fight-ball" src="assets/ui/btn-fight-ball.png" alt="">
+    <img class="g5-fight-lbl" src="assets/ui/label-fight.png" alt="FIGHT!">
+   </button>
+   <div class="g5-sub-row">
+    <button id="btnBag" class="g5-img-btn" aria-label="Mochila"><img src="assets/ui/btn-bag.png" alt="BAG"></button>
+    <button id="btnRun" class="g5-img-btn" aria-label="Huir"><img src="assets/ui/btn-run.png" alt="RUN"></button>
+    <button id="btnParty" class="g5-img-btn" aria-label="Pokémon"><img src="assets/ui/btn-pokemon.png" alt="POKÉMON"></button>
+   </div>
   </div>
   <div id="battleMovesMenu" hidden>
    <div id="battleMovesGrid" class="battle-grid"></div>
    <div style="margin-top:6px"><button id="btnBackMoves" style="width:100%;border-radius:12px">← Volver</button></div>
+  </div>
+  <div id="battleBagMenu" hidden>
+   <div class="battle-grid">
+    <button id="btnBall" class="on">🔴 Poké Ball</button>
+    <button id="btnPotion">🧪 Poción (+20 PS)</button>
+   </div>
+   <div style="margin-top:6px"><button id="btnBackBag" style="width:100%;border-radius:12px">← Volver</button></div>
+  </div>
+  <div id="battlePartyMenu" hidden>
+   <div id="battlePartyGrid" class="battle-grid"></div>
+   <div style="margin-top:6px"><button id="btnBackParty" style="width:100%;border-radius:12px">← Volver</button></div>
   </div>
  </div>
  <div id="trainerBar" hidden>
@@ -208,7 +246,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/engine.js"></script>
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js"></script>
-<script src="src/ui/battle-ui.js"></script>
+<script src="src/ui/battle-ui.js?v=2"></script>
 <script src="src/ui/onboarding.js?v=3"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
@@ -1051,6 +1089,10 @@ async function init(){
     img.classList.add("hit-flash");
     setTimeout(()=>img.classList.remove("hit-flash"),200);
    }
+  },
+  onSwitch: async (newAlly) => {
+   await loadAlly(newAlly);
+   if(ses&&placed)allyGrp.visible=Boolean(allyTex);
   },
   onEnd: async (reason, playerMon) => {
    battleActive=false;
