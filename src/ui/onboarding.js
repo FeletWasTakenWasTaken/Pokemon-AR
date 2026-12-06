@@ -90,10 +90,12 @@
     const trainerBar = document.getElementById("trainerBar");
     const tbRegion = document.getElementById("tbRegion");
     const tbLead = document.getElementById("tbLead");
+    const tbMoney = document.getElementById("tbMoney");
     const tbBalls = document.getElementById("tbBalls");
     const wildBtn = document.getElementById("wildBtn");
     const mainPartyBtn = document.getElementById("mainPartyBtn");
     const mainBagBtn = document.getElementById("mainBagBtn");
+    const mainShopBtn = document.getElementById("mainShopBtn");
     const myStarterBtn = document.getElementById("myStarterBtn");
     const newGameBtn = document.getElementById("newGameBtn");
     const arWildBtn = document.getElementById("arWild");
@@ -233,7 +235,8 @@
       tbLead.textContent = lead
         ? `${lead.shiny ? "✨ " : ""}${lead.name} Nv.${lead.level} (${lead.hp}/${lead.maxHp} HP)`
         : "—";
-      tbBalls.innerHTML = `<img class="px-ico" src="assets/ui/icon-pokeball.png" alt="">${save.bag.pokeball}`;
+      if (tbMoney) tbMoney.textContent = global.GameItems.formatMoney(save.money || 0);
+      tbBalls.innerHTML = `<img class="px-ico" src="assets/ui/icon-pokeball.png" alt="">${save.bag.pokeball || 0}`;
     }
 
     async function triggerWildEncounter() {
@@ -259,44 +262,85 @@
     function openBagModal() {
       const save = global.GameState.loadSave();
       if (!save) return;
-      menuModalTitle.textContent = "Mochila";
-      const items = [
-        { key: "pokeball", name: "Poké Ball", icon: "assets/ui/icon-pokeball.png", desc: "Lanzala en combate para capturar Pokémon salvajes.", qty: save.bag.pokeball || 0 },
-        { key: "greatball", name: "Super Ball", icon: "assets/ui/icon-greatball.png", desc: "Mayor probabilidad de captura (1.5×).", qty: save.bag.greatball || 0 },
-        { key: "potion", name: "Poción", icon: "assets/ui/icon-potion.png", desc: "Restaura 20 PS a un Pokémon de tu equipo.", qty: save.bag.potion || 0, usable: true },
-      ];
+      menuModalTitle.textContent = `Mochila · ${global.GameItems.formatMoney(save.money || 0)}`;
       menuModalBody.innerHTML = "";
-      for (const it of items) {
+      let shown = 0;
+      for (const it of global.GameItems.ITEMS) {
+        const qty = save.bag[it.id] || 0;
+        if (qty <= 0) continue;
+        shown++;
         const card = document.createElement("div");
         card.className = "menu-item-card";
         card.innerHTML = `
           <img class="item-ico" src="${it.icon}" alt="${it.name}">
           <div class="menu-item-info">
-            <b>${it.name} ×${it.qty}</b>
+            <b>${it.name} ×${qty}</b>
             <small>${it.desc}</small>
           </div>
           <div class="menu-actions"></div>
         `;
-        if (it.usable && it.qty > 0) {
+        if (it.cat === "heal" || it.cat === "revive") {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "on";
           btn.textContent = "Usar";
           btn.onclick = () => {
-            const injured = save.party.find((p) => p.hp < p.maxHp);
-            if (!injured) {
-              alert("Todos tus Pokémon tienen los PS al máximo.");
-              return;
+            if (it.cat === "revive") {
+              const fainted = save.party.find((p) => p.hp <= 0);
+              if (!fainted) return alert("No tenés Pokémon debilitados.");
+              save.bag[it.id]--;
+              fainted.hp = Math.max(1, Math.floor(fainted.maxHp * 0.5));
+            } else {
+              const injured = save.party.find((p) => p.hp > 0 && p.hp < p.maxHp);
+              if (!injured) return alert("Todos tus Pokémon tienen los PS al máximo.");
+              save.bag[it.id]--;
+              injured.hp = Math.min(injured.maxHp, injured.hp + (it.heal || 20));
             }
-            save.bag.potion--;
-            const heal = Math.min(20, injured.maxHp - injured.hp);
-            injured.hp += heal;
             global.GameState.writeSave(save);
             refreshTrainerBar();
             openBagModal();
           };
           card.querySelector(".menu-actions").appendChild(btn);
         }
+        menuModalBody.appendChild(card);
+      }
+      if (!shown) {
+        menuModalBody.innerHTML = `<div style="color:var(--mut);font-size:12px;padding:10px">Tu mochila está vacía. ¡Pasá por la Tienda!</div>`;
+      }
+      menuModal.classList.add("open");
+    }
+
+    function openShopModal() {
+      const save = global.GameState.loadSave();
+      if (!save) return;
+      menuModalTitle.textContent = `Tienda Pokémon · ${global.GameItems.formatMoney(save.money || 0)}`;
+      menuModalBody.innerHTML = "";
+      for (const it of global.GameItems.ITEMS) {
+        const owned = save.bag[it.id] || 0;
+        const canAfford = (save.money || 0) >= it.price;
+        const card = document.createElement("div");
+        card.className = "menu-item-card";
+        card.innerHTML = `
+          <img class="item-ico" src="${it.icon}" alt="${it.name}">
+          <div class="menu-item-info">
+            <b>${it.name} · ${global.GameItems.formatMoney(it.price)}</b>
+            <small>${it.desc} (Tienes: ${owned})</small>
+          </div>
+          <div class="menu-actions"></div>
+        `;
+        const buyBtn = document.createElement("button");
+        buyBtn.type = "button";
+        buyBtn.className = canAfford ? "on" : "";
+        buyBtn.disabled = !canAfford;
+        buyBtn.textContent = "Comprar";
+        buyBtn.onclick = () => {
+          const res = global.GameState.buyItem(it.id);
+          if (res.ok) {
+            refreshTrainerBar();
+            openShopModal();
+          }
+        };
+        card.querySelector(".menu-actions").appendChild(buyBtn);
         menuModalBody.appendChild(card);
       }
       menuModal.classList.add("open");
@@ -393,6 +437,7 @@
 
     if (closeMenuModalBtn) closeMenuModalBtn.onclick = closeMenuModal;
     if (mainBagBtn) mainBagBtn.onclick = openBagModal;
+    if (mainShopBtn) mainShopBtn.onclick = openShopModal;
     if (mainPartyBtn) mainPartyBtn.onclick = openPartyModal;
 
     wildBtn.onclick = triggerWildEncounter;

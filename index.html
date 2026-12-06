@@ -222,10 +222,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
   </div>
   <div id="battleBagMenu" hidden>
    <div class="sub-menu-head"><button id="btnBackBag" class="sub-back-btn" aria-label="Atrás"><img src="assets/ui/btn-back.png?v=2" alt="←"></button><span class="sub-menu-title">Mochila</span></div>
-   <div class="battle-grid">
-    <button id="btnBall" class="on"><img class="px-ico" src="assets/ui/icon-pokeball.png" alt="">Poké Ball</button>
-    <button id="btnPotion"><img class="px-ico" src="assets/ui/icon-potion.png" alt="">Poción</button>
-   </div>
+   <div id="battleBagGrid" class="battle-grid"></div>
   </div>
   <div id="battlePartyMenu" hidden>
    <div class="sub-menu-head"><button id="btnBackParty" class="sub-back-btn" aria-label="Atrás"><img src="assets/ui/btn-back.png?v=2" alt="←"></button><span class="sub-menu-title">Tu equipo</span></div>
@@ -235,10 +232,12 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
  <div id="trainerBar" hidden>
   <span class="tb-pill" id="tbRegion">Sinnoh</span>
   <span class="tb-lead" id="tbLead">—</span>
+  <span class="tb-pill" id="tbMoney">1.500 ₽</span>
   <span class="tb-pill" id="tbBalls">● 10</span>
   <button id="wildBtn" class="on">🔍 Buscar salvaje</button>
   <button id="mainPartyBtn">🐾 Pokémon</button>
   <button id="mainBagBtn">🎒 Mochila</button>
+  <button id="mainShopBtn">🏪 Tienda</button>
   <button id="myStarterBtn">Mi inicial</button>
   <button id="newGameBtn">Nueva partida</button>
  </div>
@@ -290,10 +289,11 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/ai.js"></script>
 <script src="src/battle/engine.js"></script>
 <script src="src/battle/vfx.js?v=2"></script>
+<script src="src/game/items.js"></script>
 <script src="src/game/regions.js"></script>
-<script src="src/game/state.js"></script>
-<script src="src/ui/battle-ui.js?v=4"></script>
-<script src="src/ui/onboarding.js?v=4"></script>
+<script src="src/game/state.js?v=2"></script>
+<script src="src/ui/battle-ui.js?v=5"></script>
+<script src="src/ui/onboarding.js?v=5"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
 const img=$("img"), shadow=$("shadow"), spriteEl=$("sprite");
@@ -306,14 +306,12 @@ const S={
 let current={name:"",id:"",heightMeters:0.7,weightKg:15,floatHint:"auto",dbUrl:"https://pokemondb.net/pokedex",dbSource:""};
 
 function isCurrentFloating(){
+ // Solo flotan Pokémon con Levitate/Flying/lista flotante cuyo GIF no esté apoyado en el piso
+ // (evita falsos positivos de Pokémon terrestres que saltan/bailan como Lotad o Spoink)
+ if(current.floatHint!=="yes")return false;
  const b=spr&&spr.userData&&spr.userData.bounds;
- if(b&&b.measured){
-  // Si el sprite GIF tiene los pies apoyados en el piso la mayor parte de la animación (ej: Gengar, Pidgeot, Articuno), NO flota
-  if(b.gifGrounded)return false;
-  if(current.floatHint==="yes")return true;
-  return Boolean(b.gifFloats);
- }
- return current.floatHint==="yes";
+ if(b&&b.measured&&b.gifGrounded)return false;
+ return true;
 }
 
 /* ---- Sprite + sombra ---- */

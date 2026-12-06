@@ -70,6 +70,8 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.regionId && Array.isArray(parsed.party) && parsed.party.length) {
+          if (typeof parsed.money !== "number") parsed.money = 1500;
+          if (!parsed.bag) parsed.bag = { pokeball: 10, greatball: 2, potion: 5 };
           currentSave = parsed;
           return currentSave;
         }
@@ -112,11 +114,13 @@
       trainerName: (trainerName || "Entrenador").trim() || "Entrenador",
       regionId: region.id,
       startedAt: new Date().toISOString(),
+      money: 1500,
       party: [starter],
       box: [],
       bag: {
         pokeball: 10,
         greatball: 2,
+        ultraball: 0,
         potion: 5,
       },
       pokedex: {
@@ -125,6 +129,30 @@
       },
     };
     return writeSave(save);
+  }
+
+  function addMoney(amount) {
+    const save = loadSave();
+    if (!save) return 0;
+    save.money = Math.max(0, (save.money || 0) + Math.floor(amount || 0));
+    writeSave(save);
+    return save.money;
+  }
+
+  function buyItem(itemId) {
+    const save = loadSave();
+    const item = global.GameItems && global.GameItems.getItem(itemId);
+    if (!save || !item) return { ok: false, reason: "invalid" };
+    if ((save.money || 0) < item.price) return { ok: false, reason: "funds" };
+    save.money -= item.price;
+    save.bag[item.id] = (save.bag[item.id] || 0) + 1;
+    writeSave(save);
+    return { ok: true, money: save.money, qty: save.bag[item.id] };
+  }
+
+  function wildMoneyReward(wildLevel) {
+    const raw = 50 + Math.floor((wildLevel || 3) * 18 + Math.random() * 65);
+    return Math.max(50, Math.min(200, raw));
   }
 
   async function rollWildPokemon() {
@@ -190,6 +218,9 @@
     rollWildPokemon,
     addCaughtPokemon,
     healParty,
+    addMoney,
+    buyItem,
+    wildMoneyReward,
     makePokemonInstance,
     calcStats,
   };

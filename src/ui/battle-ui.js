@@ -27,6 +27,7 @@
     const movesMenu = document.getElementById("battleMovesMenu");
     const movesGrid = document.getElementById("battleMovesGrid");
     const bagMenu = document.getElementById("battleBagMenu");
+    const bagGrid = document.getElementById("battleBagGrid");
     const partyMenu = document.getElementById("battlePartyMenu");
     const partyGrid = document.getElementById("battlePartyGrid");
 
@@ -44,8 +45,6 @@
     const btnFight = document.getElementById("btnFight");
     const btnBag = document.getElementById("btnBag");
     const btnParty = document.getElementById("btnParty");
-    const btnBall = document.getElementById("btnBall");
-    const btnPotion = document.getElementById("btnPotion");
     const btnRun = document.getElementById("btnRun");
     const btnBackMoves = document.getElementById("btnBackMoves");
     const btnBackBag = document.getElementById("btnBackBag");
@@ -81,12 +80,6 @@
       const nextFloor = (playerMon.level + 1) ** 3;
       const expRatio = Math.max(0, Math.min(1, ((playerMon.exp || curFloor) - curFloor) / Math.max(1, nextFloor - curFloor)));
       allyExpBar.style.width = (expRatio * 100).toFixed(1) + "%";
-
-      const save = global.GameState.loadSave();
-      const balls = save ? save.bag.pokeball : 0;
-      const pots = save ? save.bag.potion : 0;
-      btnBall.innerHTML = `<img class="px-ico" src="assets/ui/icon-pokeball.png" alt="">Poké Ball (${balls})`;
-      btnPotion.innerHTML = `<img class="px-ico" src="assets/ui/icon-potion.png" alt="">Poción (${pots})`;
     }
 
     function setBusy(v) {
@@ -102,6 +95,28 @@
     }
 
     function showBagMenu() {
+      const save = global.GameState.loadSave();
+      bagGrid.innerHTML = "";
+      const usable = (global.GameItems ? global.GameItems.ITEMS : []).filter(
+        (it) => (it.cat === "ball" || it.cat === "heal") && save && (save.bag[it.id] || 0) > 0
+      );
+      if (!usable.length) {
+        const empty = document.createElement("div");
+        empty.style.cssText = "grid-column:1/-1;text-align:center;font-size:11px;color:var(--mut);padding:8px";
+        empty.textContent = "No tenés objetos usables. ¡Comprá en la Tienda!";
+        bagGrid.appendChild(empty);
+      } else {
+        for (const it of usable) {
+          const qty = save.bag[it.id] || 0;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = it.cat === "ball" ? "on" : "";
+          btn.innerHTML = `<img class="px-ico" src="${it.icon}" alt="">${it.name} (${qty})`;
+          btn.addEventListener("beforexrselect", (e) => e.preventDefault());
+          btn.onclick = () => (it.cat === "ball" ? onThrowBall(it.id) : onUsePotion(it.id));
+          bagGrid.appendChild(btn);
+        }
+      }
       mainMenu.hidden = true;
       movesMenu.hidden = true;
       partyMenu.hidden = true;
@@ -199,10 +214,12 @@
       setLog(`¡${wildMon.name} salvaje se debilitó!`);
       await wait(800);
       const expRes = global.BattleEngine.awardExp(playerMon, wildMon);
+      const reward = global.GameState.wildMoneyReward(wildMon.level);
+      global.GameState.addMoney(reward);
       global.GameState.writeSave(global.GameState.loadSave());
       renderBars();
-      setLog(`¡${playerMon.name} ganó ${expRes.gain} pts. de EXP!`);
-      await wait(850);
+      setLog(`¡${playerMon.name} ganó ${expRes.gain} EXP y ${global.GameItems.formatMoney(reward)}!`);
+      await wait(950);
       for (const lv of expRes.leveledUp) {
         setLog(`¡${playerMon.name} subió al nivel ${lv}!`);
         await wait(900);
@@ -278,37 +295,40 @@
       setBusy(false);
     }
 
-    async function onThrowBall() {
+    async function onThrowBall(ballId = "pokeball") {
       if (busy || !active) return;
       const save = global.GameState.loadSave();
-      if (!save || save.bag.pokeball <= 0) {
-        setLog("¡No te quedan Poké Balls!");
+      const item = global.GameItems.getItem(ballId) || { id: "pokeball", name: "Poké Ball" };
+      if (!save || (save.bag[item.id] || 0) <= 0) {
+        setLog(`¡No te quedan ${item.name}s!`);
         return;
       }
       setBusy(true);
       showMainMenu();
-      save.bag.pokeball--;
+      save.bag[item.id]--;
       global.GameState.writeSave(save);
       renderBars();
 
-      setLog(`¡Lanzaste una Poké Ball a ${wildMon.name}!`);
+      setLog(`¡Lanzaste una ${item.name} a ${wildMon.name}!`);
       if (hooks.onHit) hooks.onHit("wild");
       await wait(750);
 
-      const res = global.BattleEngine.tryCatch(wildMon, "pokeball");
+      const res = global.BattleEngine.tryCatch(wildMon, item.id);
       for (let i = 1; i <= res.shakes; i++) {
-        setLog(`${"● ".repeat(i)}La Poké Ball se movió…`);
+        setLog(`${"● ".repeat(i)}La ${item.name} se movió…`);
         await wait(620);
       }
 
       if (res.caught) {
         const added = global.GameState.addCaughtPokemon(wildMon);
+        const reward = global.GameState.wildMoneyReward(wildMon.level);
+        global.GameState.addMoney(reward);
         setLog(
-          `¡Ya está! ¡Atrapaste a ${wildMon.name}! (${
-            added.where === "party" ? "Añadido a tu equipo" : "Enviado a la Caja PC"
+          `¡Atrapaste a ${wildMon.name}! (+${global.GameItems.formatMoney(reward)} · ${
+            added.where === "party" ? "Al equipo" : "Caja PC"
           })`
         );
-        await wait(1200);
+        await wait(1250);
         await endBattle("caught");
       } else {
         setLog(`¡Oh no! ¡${wildMon.name} salvaje se escapó!`);
@@ -321,11 +341,12 @@
       }
     }
 
-    async function onUsePotion() {
+    async function onUsePotion(itemId = "potion") {
       if (busy || !active) return;
       const save = global.GameState.loadSave();
-      if (!save || save.bag.potion <= 0) {
-        setLog("¡No te quedan Pociones!");
+      const item = global.GameItems.getItem(itemId) || { id: "potion", name: "Poción", heal: 20 };
+      if (!save || (save.bag[item.id] || 0) <= 0) {
+        setLog(`¡No te quedan ${item.name}s!`);
         return;
       }
       if (playerMon.hp >= playerMon.maxHp) {
@@ -334,12 +355,12 @@
       }
       setBusy(true);
       showMainMenu();
-      save.bag.potion--;
-      const heal = Math.min(20, playerMon.maxHp - playerMon.hp);
+      save.bag[item.id]--;
+      const heal = Math.min(item.heal || 20, playerMon.maxHp - playerMon.hp);
       playerMon.hp += heal;
       global.GameState.writeSave(save);
       renderBars();
-      setLog(`Usaste una Poción. ¡${playerMon.name} recuperó ${heal} PS!`);
+      setLog(`Usaste ${item.name}. ¡${playerMon.name} recuperó ${heal} PS!`);
       await wait(750);
       await runWildTurn();
       if (active) {
@@ -400,8 +421,6 @@
     btnFight.onclick = showMovesMenu;
     btnBag.onclick = showBagMenu;
     btnParty.onclick = showPartyMenu;
-    btnBall.onclick = onThrowBall;
-    btnPotion.onclick = onUsePotion;
     btnRun.onclick = onRun;
     btnBackMoves.onclick = showMainMenu;
     btnBackBag.onclick = showMainMenu;
