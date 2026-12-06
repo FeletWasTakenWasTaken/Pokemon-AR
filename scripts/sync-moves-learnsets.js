@@ -91,6 +91,29 @@ function parseMovesTable(html) {
   return moves;
 }
 
+function parseEvolutionMoves(html) {
+  const re = /<h3>Moves learnt on evolution<\/h3>([\s\S]*?)(?=<h3>|<\/div>\s*<div class="grid-col)/gi;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const chunk = m[1];
+    const tableMatch = chunk.match(/<table class="data-table">[\s\S]*?<\/table>/i);
+    if (!tableMatch) continue;
+    const seen = new Set();
+    const entries = [];
+    const rowRe = /<a class="ent-name" href="\/move\/([^"]+)"/g;
+    let rm;
+    while ((rm = rowRe.exec(tableMatch[0])) !== null) {
+      const mv = rm[1].trim().toLowerCase();
+      if (!seen.has(mv)) {
+        seen.add(mv);
+        entries.push([0, mv]);
+      }
+    }
+    if (entries.length) return entries;
+  }
+  return [];
+}
+
 function parseLevelUpLearnset(html) {
   // Find every "Moves learnt by level up" section and pick the first one that has a real <table>
   const re = /<h3>Moves learnt by level up<\/h3>([\s\S]*?)(?=<h3>|<\/div>\s*<div class="grid-col)/gi;
@@ -168,8 +191,9 @@ async function main() {
       const slug = slugs[idx++];
       try {
         const html = await fetchText(`https://pokemondb.net/pokedex/${encodeURIComponent(slug)}`);
+        const evoMoves = parseEvolutionMoves(html);
         const ls = parseLevelUpLearnset(html);
-        if (ls.length) learnsets[slug] = ls;
+        if (evoMoves.length || ls.length) learnsets[slug] = [...evoMoves, ...ls];
         const cr = parseCatchRate(html);
         if (cr !== null && pokedexJson.pokemon[slug]) {
           pokedexJson.pokemon[slug].catchRate = cr;

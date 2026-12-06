@@ -82,6 +82,44 @@
     return t;
   }
 
+  function makeGlowTexture() {
+    const c = document.createElement("canvas");
+    c.width = 64; c.height = 64;
+    const x = c.getContext("2d");
+    const g = x.createRadialGradient(32, 32, 2, 32, 32, 32);
+    g.addColorStop(0.0, "rgba(255,255,255,1)");
+    g.addColorStop(0.42, "rgba(255,255,255,0.98)");
+    g.addColorStop(0.68, "rgba(210,242,255,0.72)");
+    g.addColorStop(0.88, "rgba(180,230,255,0.22)");
+    g.addColorStop(1.0, "rgba(180,230,255,0)");
+    x.fillStyle = g;
+    x.fillRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(c);
+    t.generateMipmaps = false;
+    return t;
+  }
+
+  function makeRayTexture() {
+    const c = document.createElement("canvas");
+    c.width = 64; c.height = 16;
+    const x = c.getContext("2d");
+    const g = x.createLinearGradient(0, 8, 64, 8);
+    g.addColorStop(0.0, "rgba(255,255,255,0.95)");
+    g.addColorStop(0.5, "rgba(224,248,255,0.75)");
+    g.addColorStop(1.0, "rgba(255,255,255,0)");
+    x.fillStyle = g;
+    x.beginPath();
+    x.moveTo(0, 5);
+    x.lineTo(64, 1);
+    x.lineTo(64, 15);
+    x.lineTo(0, 11);
+    x.closePath();
+    x.fill();
+    const t = new THREE.CanvasTexture(c);
+    t.generateMipmaps = false;
+    return t;
+  }
+
   function makeStarCanvas() {
     const c = document.createElement("canvas");
     c.width = 16; c.height = 16;
@@ -121,7 +159,7 @@
 
   function createBattleVFX(env) {
     let fxGrp = null;
-    let upTex = null, downTex = null, orbTex = null, starTex = null;
+    let upTex = null, downTex = null, orbTex = null, starTex = null, glowTex = null, rayTex = null;
     let starDataUrl = null;
     const ballTextures = {};
     const active3D = [];
@@ -140,6 +178,7 @@
       playerFaint: { active: false, t: 0, dur: 0.55, done: false },
       playerRecall: { active: false, t: 0, dur: 0.34, done: false },
       wildCapture: { active: false, hidden: false, t: 0, dur: 0.32 },
+      allyEvo: { active: false, flash: 0, liftY: 0, centerY: 0.35, glowScale: 0, glowOpacity: 0 },
     };
 
     function getStarDataUrl() {
@@ -163,6 +202,8 @@
         upTex = makeArrowTexture(true, "#ff4d4d");
         downTex = makeArrowTexture(false, "#38bdf8");
         orbTex = makeOrbTexture();
+        glowTex = makeGlowTexture();
+        rayTex = makeRayTexture();
         starTex = new THREE.CanvasTexture(makeStarCanvas());
         starTex.magFilter = starTex.minFilter = THREE.NearestFilter;
         starTex.generateMipmaps = false;
@@ -593,6 +634,356 @@
       }
     }
 
+    // Animación cinemática de evolución (~6.4s, skippable al tocar la pantalla):
+    // 1) Te mira → 2) Se vuelve blanco → 3) Emite luz que cubre todo el sprite →
+    // 4) Se eleva (si no flota) y salen rayos de luz (cambio oculto de sprite) →
+    // 5) Toda la luz desaparece de golpe + partículas rodean al evolucionado suspendido →
+    // 6) Cuando se desvanecen las partículas, cae al piso con el polvo de siempre.
+    async function playEvolution({
+      isFloating = false,
+      spriteHeightM = 0.7,
+      facePlayer,
+      loadEvolved,
+      triggerLandingDrop,
+      bindXRSkip,
+    } = {}) {
+      const inAR = env.isInAR();
+      const allyGrp = env.getAllyGrp();
+      const stage = env.stageEl;
+      const allyWrap = env.allySpriteEl;
+      const allyImg = env.allyImg;
+      const liftTargetM = isFloating ? 0 : Math.max(0.28, Math.min(0.55, spriteHeightM * 0.55));
+      const liftTargetPx = isFloating ? 0 : 54;
+      const centerY = Math.max(0.24, spriteHeightM * 0.52);
+
+      let skipped = false;
+      let evolvedLoaded = false;
+      let evoLoadPromise = null;
+      let waitResolve = null;
+      const evo3DItems = [];
+      const evo2DEls = [];
+
+      const ensureEvolvedLoaded = () => {
+        if (!evoLoadPromise && typeof loadEvolved === "function") {
+          evoLoadPromise = Promise.resolve(loadEvolved()).then(() => {
+            evolvedLoaded = true;
+          });
+        }
+        return evoLoadPromise || Promise.resolve();
+      };
+
+      const clearEvoLight = () => {
+        for (let i = evo3DItems.length - 1; i >= 0; i--) {
+          const it = evo3DItems[i];
+          if (it.kind === "evo-glow" || it.kind === "evo-ray") {
+            dispose3DItem(it);
+            evo3DItems.splice(i, 1);
+          }
+        }
+        for (let i = evo2DEls.length - 1; i >= 0; i--) {
+          const el = evo2DEls[i];
+          if (el.dataset.evoPart === "light") {
+            el.remove();
+            evo2DEls.splice(i, 1);
+          }
+        }
+      };
+
+      const clearAllEvoFx = () => {
+        for (const it of evo3DItems) dispose3DItem(it);
+        evo3DItems.length = 0;
+        for (const el of evo2DEls) el.remove();
+        evo2DEls.length = 0;
+      };
+
+      const onSkip = () => {
+        if (skipped) return;
+        skipped = true;
+        if (waitResolve) {
+          const r = waitResolve;
+          waitResolve = null;
+          r();
+        }
+      };
+
+      let unbindXR = null;
+      const armTimer = setTimeout(() => {
+        window.addEventListener("pointerdown", onSkip, { passive: true });
+        if (typeof bindXRSkip === "function") unbindXR = bindXRSkip(onSkip);
+      }, 260);
+
+      const cleanupListeners = () => {
+        clearTimeout(armTimer);
+        window.removeEventListener("pointerdown", onSkip);
+        if (typeof unbindXR === "function") { unbindXR(); unbindXR = null; }
+      };
+
+      const sleepSkippable = (ms) => {
+        if (skipped) return Promise.resolve();
+        return new Promise((resolve) => {
+          const id = setTimeout(() => {
+            if (waitResolve === done) waitResolve = null;
+            resolve();
+          }, ms);
+          const done = () => {
+            clearTimeout(id);
+            resolve();
+          };
+          waitResolve = done;
+        });
+      };
+
+      const animateOver = (ms, stepFn) => {
+        if (skipped) { stepFn(1); return Promise.resolve(); }
+        return new Promise((resolve) => {
+          const t0 = performance.now();
+          let rafId = 0;
+          const finish = () => {
+            cancelAnimationFrame(rafId);
+            if (waitResolve === finish) waitResolve = null;
+            stepFn(1);
+            resolve();
+          };
+          waitResolve = finish;
+          const tick = (now) => {
+            if (skipped) return finish();
+            const u = Math.min(1, (now - t0) / ms);
+            stepFn(u);
+            if (u >= 1) return finish();
+            rafId = requestAnimationFrame(tick);
+          };
+          rafId = requestAnimationFrame(tick);
+        });
+      };
+
+      // Helpers 2D para luz, rayos y partículas de evolución
+      let glow2D = null;
+      const set2DLiftAndFlash = (liftPx, flashAmt) => {
+        if (inAR) return;
+        if (allyImg) {
+          allyImg.style.transform = liftPx ? `translateY(${-liftPx.toFixed(1)}px)` : "";
+          allyImg.style.filter = flashAmt > 0.02
+            ? `brightness(${(1 + flashAmt * 5).toFixed(2)}) saturate(${(1 - flashAmt).toFixed(2)})`
+            : "url(#tint)";
+        }
+        if (glow2D) {
+          glow2D.style.transform = `translate(-50%, calc(-50% - ${liftPx.toFixed(1)}px)) scale(${glow2D.dataset.sc || 1})`;
+        }
+      };
+
+      const spawnEvoGlow3D = () => {
+        if (!inAR || !allyGrp || !ensure3D()) return null;
+        const baseSz = Math.max(0.85, spriteHeightM * 1.9);
+        const geo = new THREE.PlaneGeometry(baseSz, baseSz);
+        const mat = new THREE.MeshBasicMaterial({
+          map: glowTex, color: 0xffffff, transparent: true, opacity: 0,
+          depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+        });
+        const m = new THREE.Mesh(geo, mat);
+        m.renderOrder = 8;
+        m.position.set(allyGrp.position.x, allyGrp.position.y + centerY, allyGrp.position.z);
+        fxGrp.add(m);
+        const it = { kind: "evo-glow", obj: m, mats: [mat], geos: [geo], age: 0, life: 99 };
+        active3D.push(it);
+        evo3DItems.push(it);
+        return it;
+      };
+
+      const spawnEvoRays = () => {
+        if (inAR && allyGrp && ensure3D()) {
+          const rayLen = Math.max(0.75, spriteHeightM * 1.65);
+          const rayW = Math.max(0.14, spriteHeightM * 0.24);
+          for (let i = 0; i < 12; i++) {
+            const ang = (i / 12) * Math.PI * 2 + Math.random() * 0.2;
+            const geo = new THREE.PlaneGeometry(rayLen, rayW).translate(rayLen * 0.5, 0, 0);
+            const mat = new THREE.MeshBasicMaterial({
+              map: rayTex, color: i % 2 === 0 ? 0xffffff : 0xbef2ff,
+              transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+            });
+            const m = new THREE.Mesh(geo, mat);
+            m.rotation.order = "YXZ";
+            m.renderOrder = 7;
+            fxGrp.add(m);
+            const it = {
+              kind: "evo-ray", obj: m, mats: [mat], geos: [geo],
+              baseAng: ang, spin: (i % 2 === 0 ? 1 : -1) * (0.45 + Math.random() * 0.35),
+              age: 0, life: 99,
+            };
+            active3D.push(it);
+            evo3DItems.push(it);
+          }
+        } else if (allyWrap) {
+          for (let i = 0; i < 12; i++) {
+            const r = document.createElement("span");
+            r.className = "vfx-evo-ray-2d";
+            r.dataset.evoPart = "light";
+            r.style.setProperty("--ang", Math.round((i / 12) * 360) + "deg");
+            r.style.animationDelay = (i * 55) + "ms";
+            allyWrap.appendChild(r);
+            evo2DEls.push(r);
+          }
+        }
+      };
+
+      const spawnEvoSparkles = () => {
+        if (inAR && allyGrp && ensure3D()) {
+          const rad = Math.max(0.22, spriteHeightM * 0.45);
+          for (let i = 0; i < 22; i++) {
+            const ang = (i / 22) * Math.PI * 2 + Math.random() * 0.35;
+            const yOff = centerY + state.allyEvo.liftY + (Math.random() - 0.5) * spriteHeightM * 0.85;
+            const sz = 0.065 + Math.random() * 0.055;
+            const geo = new THREE.PlaneGeometry(sz, sz);
+            const mat = new THREE.MeshBasicMaterial({
+              map: orbTex, color: i % 3 === 0 ? 0xfef08a : (i % 2 === 0 ? 0xffffff : 0xbae6fd),
+              transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+            });
+            const m = new THREE.Mesh(geo, mat);
+            m.renderOrder = 8;
+            m.position.set(
+              allyGrp.position.x + Math.cos(ang) * rad * (0.5 + Math.random() * 0.6),
+              allyGrp.position.y + yOff,
+              allyGrp.position.z + Math.sin(ang) * rad * (0.5 + Math.random() * 0.6)
+            );
+            fxGrp.add(m);
+            const it = {
+              kind: "evo-spark", obj: m, mats: [mat], geos: [geo],
+              vx: Math.cos(ang) * (0.14 + Math.random() * 0.16),
+              vy: 0.06 + Math.random() * 0.14,
+              vz: Math.sin(ang) * (0.14 + Math.random() * 0.16),
+              age: 0, life: 1.05 + Math.random() * 0.25,
+            };
+            active3D.push(it);
+            evo3DItems.push(it);
+          }
+        } else if (allyWrap) {
+          for (let i = 0; i < 20; i++) {
+            const ang = (i / 20) * Math.PI * 2 + Math.random() * 0.3;
+            const dist = 36 + Math.random() * 44;
+            const sp = document.createElement("span");
+            sp.className = "vfx-evo-spark-2d";
+            sp.dataset.evoPart = "spark";
+            sp.style.setProperty("--sx", Math.round(Math.cos(ang) * dist) + "px");
+            sp.style.setProperty("--sy", Math.round(Math.sin(ang) * dist - liftTargetPx) + "px");
+            sp.style.top = (42 - liftTargetPx * 0.35) + "%";
+            sp.style.background = i % 3 === 0 ? "#fef08a" : (i % 2 === 0 ? "#ffffff" : "#bae6fd");
+            allyWrap.appendChild(sp);
+            evo2DEls.push(sp);
+          }
+        }
+      };
+
+      state.allyEvo = { active: true, flash: 0, liftY: 0, centerY, glowScale: 0.1, glowOpacity: 0 };
+
+      try {
+        // 1. El Pokémon te mira (~0.7s)
+        if (typeof facePlayer === "function") await facePlayer(true);
+        await sleepSkippable(700);
+
+        // 2. Se pone blanco (~0.8s)
+        if (!skipped) {
+          await animateOver(800, (u) => {
+            state.allyEvo.flash = u;
+            set2DLiftAndFlash(0, u);
+          });
+        }
+
+        // 3. Empieza a emitir luz que cubre todo su sprite (~1.1s)
+        if (!skipped) {
+          spawnEvoGlow3D();
+          if (!inAR && allyWrap) {
+            glow2D = document.createElement("div");
+            glow2D.className = "vfx-evo-glow-2d";
+            glow2D.dataset.evoPart = "light";
+            glow2D.dataset.sc = "0.2";
+            allyWrap.appendChild(glow2D);
+            evo2DEls.push(glow2D);
+          }
+          await animateOver(1100, (u) => {
+            const ease = u * u * (3 - 2 * u);
+            state.allyEvo.glowScale = 0.2 + ease * 1.15;
+            state.allyEvo.glowOpacity = Math.min(1, ease * 1.1);
+            if (glow2D) {
+              glow2D.dataset.sc = (0.25 + ease * 1.15).toFixed(3);
+              glow2D.style.opacity = String(Math.min(1, ease * 1.1));
+              set2DLiftAndFlash(0, 1);
+            }
+          });
+        }
+
+        // 4. Se eleva (si no flota) y salen rayos de luz (~2.1s); a mitad de camino cambia el sprite oculto por la luz
+        if (!skipped) {
+          spawnEvoRays();
+          let swapped = false;
+          await animateOver(2100, (u) => {
+            const ease = 1 - Math.pow(1 - u, 2);
+            state.allyEvo.liftY = liftTargetM * ease;
+            const pulse = 1.32 + Math.sin(u * Math.PI * 6) * 0.08;
+            state.allyEvo.glowScale = pulse;
+            state.allyEvo.glowOpacity = 1;
+            if (glow2D) glow2D.dataset.sc = pulse.toFixed(3);
+            set2DLiftAndFlash(liftTargetPx * ease, 1);
+            if (!swapped && u >= 0.45) {
+              swapped = true;
+              ensureEvolvedLoaded();
+            }
+          });
+        }
+
+        // Asegurar que el sprite evolucionado esté listo antes de apagar la luz
+        await ensureEvolvedLoaded();
+
+        if (!skipped) {
+          // 5. Toda la luz desaparece de golpe + pequeñas partículas rodean al evolucionado suspendido (~1.15s)
+          clearEvoLight();
+          state.allyEvo.glowOpacity = 0;
+          spawnEvoSparkles();
+          if (global.BattleSFX) global.BattleSFX.levelUp();
+
+          await animateOver(320, (u) => {
+            const fl = 1 - u;
+            state.allyEvo.flash = fl;
+            set2DLiftAndFlash(liftTargetPx, fl);
+          });
+          // Queda suspendido en el aire hasta que las partículas se desvanecen
+          await sleepSkippable(830);
+        }
+
+        // 6. Cae al piso con las mismas partículas de polvo de siempre (si no flota)
+        clearAllEvoFx();
+        state.allyEvo = { active: false, flash: 0, liftY: 0, centerY, glowScale: 0, glowOpacity: 0 };
+
+        if (!isFloating) {
+          if (inAR) {
+            if (typeof triggerLandingDrop === "function") triggerLandingDrop(skipped ? Math.min(0.28, liftTargetM) : liftTargetM);
+            await new Promise((r) => setTimeout(r, skipped ? 280 : 620));
+          } else if (allyImg) {
+            allyImg.style.transition = "transform 0.34s cubic-bezier(.55,.06,.68,.19)";
+            allyImg.style.transform = "translateY(0px)";
+            allyImg.style.filter = "url(#tint)";
+            await new Promise((r) => setTimeout(r, 340));
+            allyImg.style.transition = "";
+            if (allyWrap) {
+              allyWrap.classList.add("evo-land-squash");
+              setTimeout(() => allyWrap.classList.remove("evo-land-squash"), 240);
+            }
+          }
+        } else if (!inAR && allyImg) {
+          allyImg.style.transform = "";
+          allyImg.style.filter = "url(#tint)";
+        }
+      } finally {
+        cleanupListeners();
+        clearAllEvoFx();
+        state.allyEvo = { active: false, flash: 0, liftY: 0, centerY, glowScale: 0, glowOpacity: 0 };
+        if (!inAR && allyImg) {
+          allyImg.style.transition = "";
+          allyImg.style.transform = "";
+          allyImg.style.filter = "url(#tint)";
+        }
+        if (typeof facePlayer === "function") await facePlayer(false);
+      }
+    }
+
     // Enviar Pokémon: lanza Poké Ball → se agita → destello → libera sprite
     async function playSendOut(onRelease) {
       if (global.BattleSFX) global.BattleSFX.ballThrow();
@@ -814,12 +1205,45 @@
           if (camPos) {
             it.obj.rotation.y = Math.atan2(camPos.x - it.obj.position.x, camPos.z - it.obj.position.z);
           }
+        } else if (it.kind === "evo-glow") {
+          if (allyGrp) {
+            it.obj.position.set(allyGrp.position.x, allyGrp.position.y + state.allyEvo.centerY + state.allyEvo.liftY, allyGrp.position.z);
+          }
+          const gsc = state.allyEvo.glowScale || 0.01;
+          it.obj.scale.set(gsc, gsc, 1);
+          it.mats[0].opacity = state.allyEvo.glowOpacity;
+          if (camPos) {
+            it.obj.rotation.y = Math.atan2(camPos.x - it.obj.position.x, camPos.z - it.obj.position.z);
+          }
+        } else if (it.kind === "evo-ray") {
+          if (allyGrp) {
+            it.obj.position.set(allyGrp.position.x, allyGrp.position.y + state.allyEvo.centerY + state.allyEvo.liftY, allyGrp.position.z);
+          }
+          it.obj.rotation.z = it.baseAng + it.age * it.spin;
+          const pulse = 0.8 + Math.sin(it.age * 7 + it.baseAng) * 0.25;
+          it.obj.scale.set(pulse, 0.85 + pulse * 0.25, 1);
+          it.mats[0].opacity = Math.min(0.95, it.age * 3);
+          if (camPos) {
+            it.obj.rotation.y = Math.atan2(camPos.x - it.obj.position.x, camPos.z - it.obj.position.z);
+          }
+        } else if (it.kind === "evo-spark") {
+          it.obj.position.x += it.vx * dt;
+          it.obj.position.y += it.vy * dt;
+          it.obj.position.z += it.vz * dt;
+          const sc = 1.15 - u * 0.7;
+          it.obj.scale.set(sc, sc, 1);
+          it.mats[0].opacity = Math.max(0, (1 - u) * 0.95);
+          if (camPos) {
+            it.obj.rotation.y = Math.atan2(camPos.x - it.obj.position.x, camPos.z - it.obj.position.z);
+          }
         }
       }
 
-      // Compute faint clip & recall/capture shrink/flash states
+      // Compute faint clip & recall/capture/evolution states
       let wildClipY = 0, allyClipY = 0, allyRecallScale = 1, allyRecallFlash = 0;
       let wildCaptureScale = 1, wildCaptureFlash = 0;
+      const allyEvoLiftY = state.allyEvo.active ? state.allyEvo.liftY : 0;
+      const allyEvoFlash = state.allyEvo.active ? state.allyEvo.flash : 0;
       if (state.wildFaint.active) {
         state.wildFaint.t = Math.min(state.wildFaint.dur, state.wildFaint.t + dt);
         wildClipY = state.wildFaint.t / state.wildFaint.dur;
@@ -846,10 +1270,11 @@
         wildClipY, allyClipY,
         allyRecallScale, allyRecallFlash,
         wildCaptureScale, wildCaptureFlash,
+        allyEvoLiftY, allyEvoFlash,
       };
     }
 
-    return { playMove, playFaint, playRecall, playSendOut, playWildCapture, resetSpriteFx, update3D, getBeamColors };
+    return { playMove, playFaint, playRecall, playSendOut, playWildCapture, playEvolution, resetSpriteFx, update3D, getBeamColors };
   }
 
   global.BattleVFX = { createBattleVFX, getBeamColors, TYPE_BEAM_COLORS };

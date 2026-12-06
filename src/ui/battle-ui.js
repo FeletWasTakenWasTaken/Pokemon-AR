@@ -410,13 +410,13 @@
       const pendingEvo = global.BattleEngine.getPendingEvolution(playerMon);
       if (pendingEvo) {
         if (global.BattleSFX) global.BattleSFX.evolve();
-        setLog(`¡Anda! ¡${playerMon.name} está evolucionando!`);
+        setLog(`¡Anda! ¡${playerMon.name} está evolucionando! (Tocá la pantalla para omitir)`);
         const evoRes = await global.BattleEngine.evolvePokemon(playerMon, pendingEvo.to);
         if (hooks.onEvolve) await hooks.onEvolve(playerMon);
         renderBars();
         setLog(`¡Enhorabuena! ¡${evoRes.prevName} evolucionó a ${evoRes.nextName}!`);
         await wait(1400);
-        const evoMoves = global.BattleEngine.getNewMovesAtLevel(playerMon.slug, playerMon.level, playerMon.moves);
+        const evoMoves = global.BattleEngine.getNewMovesAtLevel(playerMon.slug, playerMon.level, playerMon.moves, { onEvolve: true });
         if (evoMoves.length) await processLearnedMoves(playerMon, evoMoves);
       }
       await endBattle("win");

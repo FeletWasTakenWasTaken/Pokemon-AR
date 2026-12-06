@@ -7,7 +7,7 @@
   "use strict";
 
   const MOVES_URL = "data/moves.json";
-  const LEARNSETS_URL = "data/learnsets.json";
+  const LEARNSETS_URL = "data/learnsets.json?v=2";
   const EVOLUTIONS_URL = "data/evolutions.json";
 
   let movesDb = null;
@@ -354,16 +354,18 @@
     return { caught, shakes: caught ? 3 : Math.min(3, Math.max(1, shakes)), catchProb };
   }
 
-  function getNewMovesAtLevel(slug, level, existingMoves) {
+  function getNewMovesAtLevel(slug, level, existingMoves, opts = {}) {
     const key = String(slug || "").toLowerCase();
     const ls = learnsetsDb && learnsetsDb[key];
     if (!Array.isArray(ls)) return [];
+    const onEvolve = Boolean(opts && opts.onEvolve);
     const known = new Set(
       (existingMoves || []).map((m) => (typeof m === "string" ? normalizeMoveSlug(m) : m.slug))
     );
     const result = [];
     for (const [lv, mvSlug] of ls) {
-      if (lv === level && !known.has(mvSlug)) {
+      const match = onEvolve ? (lv === 0 || lv === level) : (lv > 0 && lv === level);
+      if (match && !known.has(mvSlug)) {
         known.add(mvSlug);
         result.push(buildMoveInstance(mvSlug));
       }
