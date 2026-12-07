@@ -155,14 +155,38 @@
 
   function ensureBattleFields(mon) {
     if (!mon.stages) mon.stages = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+    if (typeof mon.defenseCurl !== "boolean") mon.defenseCurl = false;
+    if (typeof mon.rolloutCount !== "number") mon.rolloutCount = 0;
+    if (typeof mon.substituteHp !== "number") mon.substituteHp = 0;
+    if (mon.lockedMove === undefined) mon.lockedMove = null;
     if (!Array.isArray(mon.moves) || !mon.moves.length || typeof mon.moves[0] === "string") {
       mon.moves = (mon.moves || ["tackle", "growl"]).map(buildMoveInstance);
     }
     return mon;
   }
 
+  function resetVolatiles(mon) {
+    if (!mon) return;
+    mon.stages = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+    mon.defenseCurl = false;
+    mon.rolloutCount = 0;
+    mon.lockedMove = null;
+    mon.substituteHp = 0;
+  }
+
+  function getEffectivePower(attacker, move) {
+    if (!move) return 0;
+    if (move.slug === "rollout" || move.slug === "ice-ball") {
+      const turnIdx = Math.max(0, Math.min(4, (attacker && attacker.rolloutCount) || 0));
+      const base = 30 * Math.pow(2, turnIdx);
+      return attacker && attacker.defenseCurl ? base * 2 : base;
+    }
+    return move.power || 0;
+  }
+
   function calcDamage(attacker, defender, move, opts = {}) {
-    if (!move || move.cat === "status" || !move.power) {
+    const movePower = getEffectivePower(attacker, move);
+    if (!move || move.cat === "status" || !movePower) {
       return { damage: 0, eff: 1, crit: false, stab: false };
     }
     const eff = global.TypeChart.getEffectiveness(move.type, defender.types);
@@ -182,7 +206,7 @@
     const effDef = Math.max(1, defender.stats[defKey] * stageMultiplier(crit ? Math.min(0, defStage) : defStage));
 
     const lvFactor = Math.floor((2 * attacker.level) / 5) + 2;
-    let base = Math.floor(Math.floor(lvFactor * move.power * (effAtk / effDef)) / 50) + 2;
+    let base = Math.floor(Math.floor(lvFactor * movePower * (effAtk / effDef)) / 50) + 2;
 
     const stab = Array.isArray(attacker.types) && attacker.types.includes(move.type);
     if (stab) base = Math.floor(base * 1.5);
@@ -218,10 +242,14 @@
         mon.status = null;
         return { canAct: true, logs: [`¡${mon.name} se despertó!`] };
       }
+      mon.rolloutCount = 0;
+      mon.lockedMove = null;
       return { canAct: false, logs: [`¡${mon.name} está dormido como un tronco!`] };
     }
     if (mon.status === "PAR") {
       if (Math.random() < 0.25) {
+        mon.rolloutCount = 0;
+        mon.lockedMove = null;
         return { canAct: false, logs: [`¡${mon.name} está paralizado y no se puede mover!`] };
       }
     }
@@ -244,17 +272,48 @@
   function executeMove(attacker, defender, move) {
     ensureBattleFields(attacker);
     ensureBattleFields(defender);
-    if (move.pp > 0) move.pp--;
+    const isRollout = move.slug === "rollout" || move.slug === "ice-ball";
+    // Rollout solo gasta 1 PP en el primer turno de la racha de 5 turnos
+    if (move.pp > 0 && (!isRollout || !attacker.rolloutCount)) move.pp--;
 
     const logs = [`¡${attacker.name} usó ${move.name}!`];
-    if (move.acc < 100 && Math.random() * 100 > move.acc) {
+    const effAcc = isRollout ? 90 : (move.acc || 100);
+    if (effAcc < 100 && Math.random() * 100 > effAcc) {
+      if (isRollout) {
+        attacker.rolloutCount = 0;
+        attacker.lockedMove = null;
+      }
       logs.push(`¡El ataque de ${attacker.name} falló!`);
       return { hit: false, damage: 0, eff: 1, crit: false, logs };
     }
 
+    // Sustituto: consume 25% de PS máximos y crea un peluche que absorbe daño
+    if (move.slug === "substitute") {
+      if (attacker.substituteHp > 0) {
+        logs.push(`¡${attacker.name} ya tiene un Sustituto!`);
+        return { hit: false, damage: 0, eff: 1, crit: false, logs };
+      }
+      const cost = Math.floor(attacker.maxHp / 4);
+      if (cost < 1 || attacker.hp <= cost) {
+        logs.push(`¡A ${attacker.name} no le quedan suficientes PS para crear un Sustituto!`);
+        return { hit: false, damage: 0, eff: 1, crit: false, logs };
+      }
+      attacker.hp -= cost;
+      attacker.substituteHp = cost;
+      logs.push(`¡${attacker.name} creó un Sustituto!`);
+      return { hit: true, damage: 0, eff: 1, crit: false, subCreated: true, logs };
+    }
+
     if (move.cat === "status") {
       let didSomething = false;
+      if (move.slug === "defense-curl") {
+        attacker.defenseCurl = true;
+      }
       if (move.statusEffect) {
+        if (defender.substituteHp > 0) {
+          logs.push(`¡Pero el Sustituto protegió a ${defender.name}!`);
+          return { hit: true, damage: 0, eff: 1, crit: false, logs };
+        }
         // Thunder Wave no afecta a tipo Tierra
         if (move.slug === "thunder-wave" && Array.isArray(defender.types) && defender.types.includes("ground")) {
           logs.push(`No afecta a ${defender.name}…`);
@@ -270,6 +329,10 @@
       }
       if (move.statEffect) {
         const { target, stat, delta } = move.statEffect;
+        if (target === "foe" && defender.substituteHp > 0) {
+          logs.push(`¡Pero el Sustituto protegió a ${defender.name}!`);
+          return { hit: true, damage: 0, eff: 1, crit: false, logs };
+        }
         const tMon = target === "self" ? attacker : defender;
         const prev = tMon.stages[stat] || 0;
         const next = Math.max(-6, Math.min(6, prev + delta));
@@ -289,30 +352,61 @@
 
     const res = calcDamage(attacker, defender, move);
     if (res.eff === 0) {
+      if (isRollout) {
+        attacker.rolloutCount = 0;
+        attacker.lockedMove = null;
+      }
       logs.push(`No afecta a ${defender.name}…`);
       return { hit: true, damage: 0, eff: 0, crit: false, logs };
     }
 
-    const dealt = Math.min(defender.hp, res.damage);
-    defender.hp = Math.max(0, defender.hp - dealt);
+    let dealt = 0;
+    let hitSub = false;
+    if (defender.substituteHp > 0) {
+      hitSub = true;
+      dealt = Math.min(defender.substituteHp, res.damage);
+      defender.substituteHp = Math.max(0, defender.substituteHp - res.damage);
+      if (res.crit) logs.push("¡Un golpe crítico!");
+      if (res.eff >= 2) logs.push("¡Es súper eficaz!");
+      else if (res.eff <= 0.5) logs.push("No es muy eficaz…");
+      logs.push(`¡El Sustituto recibió el daño en lugar de ${defender.name}!`);
+      if (defender.substituteHp <= 0) {
+        defender.substituteHp = 0;
+        logs.push(`¡El Sustituto de ${defender.name} se desvaneció!`);
+      }
+    } else {
+      dealt = Math.min(defender.hp, res.damage);
+      defender.hp = Math.max(0, defender.hp - dealt);
 
-    if (res.crit) logs.push("¡Un golpe crítico!");
-    if (res.eff >= 2) logs.push("¡Es súper eficaz!");
-    else if (res.eff <= 0.5) logs.push("No es muy eficaz…");
+      if (res.crit) logs.push("¡Un golpe crítico!");
+      if (res.eff >= 2) logs.push("¡Es súper eficaz!");
+      else if (res.eff <= 0.5) logs.push("No es muy eficaz…");
 
-    if (move.drain > 0 && dealt > 0 && attacker.hp < attacker.maxHp) {
-      const heal = Math.max(1, Math.floor(dealt * move.drain));
-      attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
-      logs.push(`¡${attacker.name} absorbió ${heal} PS!`);
+      if (move.drain > 0 && dealt > 0 && attacker.hp < attacker.maxHp) {
+        const heal = Math.max(1, Math.floor(dealt * move.drain));
+        attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
+        logs.push(`¡${attacker.name} absorbió ${heal} PS!`);
+      }
+
+      // Efecto secundario de estado alterado (10% o 30%)
+      if (defender.hp > 0 && move.statusEffect && Math.random() * 100 < move.statusEffect.chance) {
+        const st = applyStatus(defender, move.statusEffect.status);
+        if (st.applied && st.log) logs.push(st.log);
+      }
     }
 
-    // Efecto secundario de estado alterado (10% o 30%)
-    if (defender.hp > 0 && move.statusEffect && Math.random() * 100 < move.statusEffect.chance) {
-      const st = applyStatus(defender, move.statusEffect.status);
-      if (st.applied && st.log) logs.push(st.log);
+    // Racha de Rollout (5 turnos consecutivos: 30 → 60 → 120 → 240 → 480; ×2 con Defense Curl)
+    if (isRollout) {
+      attacker.rolloutCount = (attacker.rolloutCount || 0) + 1;
+      if (attacker.rolloutCount >= 5) {
+        attacker.rolloutCount = 0;
+        attacker.lockedMove = null;
+      } else {
+        attacker.lockedMove = move;
+      }
     }
 
-    return { hit: true, damage: dealt, eff: res.eff, crit: res.crit, logs };
+    return { hit: true, damage: dealt, eff: res.eff, crit: res.crit, hitSub, logs };
   }
 
   function effectiveSpeed(mon) {
@@ -439,6 +533,8 @@
     getPendingEvolution,
     evolvePokemon,
     ensureBattleFields,
+    resetVolatiles,
+    getEffectivePower,
     applyStatus,
     canActWithStatus,
     applyEndOfTurnStatus,

@@ -103,11 +103,20 @@
       const nextFloor = (playerMon.level + 1) ** 3;
       const expRatio = Math.max(0, Math.min(1, ((playerMon.exp || curFloor) - curFloor) / Math.max(1, nextFloor - curFloor)));
       allyExpBar.style.width = (expRatio * 100).toFixed(1) + "%";
+
+      if (hooks.onSubstitute) {
+        hooks.onSubstitute("player", Boolean(playerMon.substituteHp > 0));
+        hooks.onSubstitute("wild", Boolean(wildMon.substituteHp > 0));
+      }
     }
 
     function setBusy(v) {
       busy = v;
       panel.querySelectorAll("button").forEach((b) => (b.disabled = v));
+      if (!v && playerMon && playerMon.lockedMove) {
+        btnParty.disabled = true;
+        btnBag.disabled = true;
+      }
     }
 
     function showMainMenu() {
@@ -296,7 +305,7 @@
       if (!playerMon.moves || !playerMon.moves.length || typeof playerMon.moves[0] === "string") {
         playerMon.moves = await global.BattleEngine.getMovesForPokemon(playerMon.slug, playerMon.level, playerMon.moves);
       }
-      playerMon.stages = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+      global.BattleEngine.resetVolatiles(playerMon);
 
       if (hooks.onSwitch) {
         await hooks.onSwitch(playerMon, {
@@ -502,7 +511,7 @@
 
     async function runWildTurn() {
       if (!active || wildMon.hp <= 0) return;
-      const wMove = global.BattleAI.chooseMove({
+      const wMove = wildMon.lockedMove || global.BattleAI.chooseMove({
         attacker: wildMon,
         defender: playerMon,
         moves: wildMon.moves,
@@ -522,7 +531,7 @@
       setBusy(true);
       showMainMenu();
 
-      const wMove = global.BattleAI.chooseMove({
+      const wMove = wildMon.lockedMove || global.BattleAI.chooseMove({
         attacker: wildMon,
         defender: playerMon,
         moves: wildMon.moves,
@@ -559,7 +568,11 @@
       if (await applyEndOfTurnEffects()) return;
 
       global.GameState.writeSave(global.GameState.loadSave());
-      setLog(`¿Qué debería hacer ${playerMon.name}?`);
+      if (playerMon.lockedMove) {
+        setLog(`¡${playerMon.name} sigue con ${playerMon.lockedMove.name}! (Turno ${playerMon.rolloutCount + 1}/5 — Tocá LUCHAR)`);
+      } else {
+        setLog(`¿Qué debería hacer ${playerMon.name}?`);
+      }
       setBusy(false);
     }
 
@@ -682,8 +695,8 @@
       if (!wildMon.moves || !wildMon.moves.length || typeof wildMon.moves[0] === "string") {
         wildMon.moves = await global.BattleEngine.getMovesForPokemon(wildMon.slug, wildMon.level);
       }
-      playerMon.stages = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
-      wildMon.stages = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+      global.BattleEngine.resetVolatiles(playerMon);
+      global.BattleEngine.resetVolatiles(wildMon);
 
       active = true;
       hud.hidden = false;
@@ -702,10 +715,17 @@
       busy = false;
       hud.hidden = true;
       panel.hidden = true;
+      if (hooks.onSubstitute) {
+        hooks.onSubstitute("player", false);
+        hooks.onSubstitute("wild", false);
+      }
       if (hooks.onEnd) await hooks.onEnd(reason, playerMon, wildMon);
     }
 
-    btnFight.onclick = showMovesMenu;
+    btnFight.onclick = () => {
+      if (playerMon && playerMon.lockedMove) onPlayerMove(playerMon.lockedMove);
+      else showMovesMenu();
+    };
     btnBag.onclick = showBagMenu;
     btnParty.onclick = () => showPartyMenu(false);
     btnRun.onclick = onRun;

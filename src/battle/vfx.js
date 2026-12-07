@@ -233,7 +233,8 @@
 
   const MOVE_VFX_GROUPS = {
     drain: new Set(["absorb", "mega-drain", "giga-drain", "leech-life", "drain-punch", "draining-kiss", "horn-leech", "dream-eater", "parabolic-charge", "oblivion-wing"]),
-    rockfall: new Set(["rock-throw", "rock-slide", "rock-blast", "rock-tomb", "stone-edge", "power-gem", "ancient-power", "smack-down", "rollout", "head-smash", "stealth-rock", "rock-wrecker"]),
+    rollout: new Set(["rollout", "ice-ball"]),
+    rockfall: new Set(["rock-throw", "rock-slide", "rock-blast", "rock-tomb", "stone-edge", "power-gem", "ancient-power", "smack-down", "head-smash", "stealth-rock", "rock-wrecker"]),
     slash: new Set(["scratch", "slash", "cut", "fury-swipes", "metal-claw", "shadow-claw", "night-slash", "x-scissor", "leaf-blade", "psycho-cut", "air-slash", "dragon-claw", "razor-shell", "cross-poison", "crush-claw", "false-swipe", "aerial-ace", "fury-cutter", "razor-leaf"]),
     bite: new Set(["bite", "crunch", "fire-fang", "ice-fang", "thunder-fang", "poison-fang", "psychic-fangs", "hyper-fang", "super-fang", "bug-bite"]),
     lightning: new Set(["thunder-shock", "thunderbolt", "thunder", "spark", "discharge", "wild-charge", "volt-tackle", "charge-beam", "shock-wave", "thunder-wave", "nuzzle", "zing-zap", "electroweb"]),
@@ -246,6 +247,7 @@
     if (!move) return "physical";
     const slug = String(move.slug || "").toLowerCase();
     if (move.drain > 0 || MOVE_VFX_GROUPS.drain.has(slug)) return "drain";
+    if (MOVE_VFX_GROUPS.rollout.has(slug)) return "rollout";
     if (MOVE_VFX_GROUPS.rockfall.has(slug)) return "rockfall";
     if (MOVE_VFX_GROUPS.slash.has(slug)) return "slash";
     if (MOVE_VFX_GROUPS.bite.has(slug)) return "bite";
@@ -297,6 +299,7 @@
     let fxGrp = null;
     let upTex = null, downTex = null, orbTex = null, starTex = null, glowTex = null, rayTex = null;
     let rockTex = null, slashTex = null, fangTopTex = null, fangBotTex = null, boltTex = null, flameTex = null;
+    let subFrontTex = null, subBackTex = null, wildSubMesh = null, allySubMesh = null;
     let starDataUrl = null, rockDataUrl = null, boltDataUrl = null, flameDataUrl = null;
     const ballTextures = {};
     const active3D = [];
@@ -316,6 +319,8 @@
       playerRecall: { active: false, t: 0, dur: 0.34, done: false },
       wildCapture: { active: false, hidden: false, t: 0, dur: 0.32 },
       allyEvo: { active: false, flash: 0, liftY: 0, centerY: 0.35, glowScale: 0, glowOpacity: 0 },
+      wildSub: { active: false, amt: 0 },
+      playerSub: { active: false, amt: 0 },
     };
 
     function getStarDataUrl() {
@@ -374,6 +379,24 @@
           t.generateMipmaps = false;
           ballTextures[k] = t;
         }
+        subFrontTex = loader.load("assets/ui/substitute-front.png?v=1");
+        subFrontTex.magFilter = subFrontTex.minFilter = THREE.NearestFilter;
+        subFrontTex.generateMipmaps = false;
+        subBackTex = loader.load("assets/ui/substitute-back.png?v=1");
+        subBackTex.magFilter = subBackTex.minFilter = THREE.NearestFilter;
+        subBackTex.generateMipmaps = false;
+        const mkSubMesh = (tex) => {
+          const m = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.40, 0.40).translate(0, 0.20, 0),
+            new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+          );
+          m.visible = false;
+          m.renderOrder = 4;
+          fxGrp.add(m);
+          return m;
+        };
+        wildSubMesh = mkSubMesh(subFrontTex);
+        allySubMesh = mkSubMesh(subBackTex);
       }
       return true;
     }
@@ -503,6 +526,25 @@
         host.appendChild(el);
         setTimeout(() => el.remove(), 1100);
       }
+    }
+
+    function setSubstitute(who, active) {
+      const slot = who === "wild" ? state.wildSub : state.playerSub;
+      slot.active = Boolean(active);
+      const groundEl = who === "wild" ? env.wildGroundEl : env.allyGroundEl;
+      if (groundEl) groundEl.classList.toggle("has-sub", slot.active);
+    }
+
+    function triggerRoll2D(who, missed) {
+      const el = who === "player" ? env.allySpriteEl : env.wildSpriteEl;
+      if (!el) return;
+      const cls = missed
+        ? (who === "player" ? "roll-ally-miss" : "roll-wild-miss")
+        : (who === "player" ? "roll-ally" : "roll-wild");
+      el.classList.remove("roll-ally", "roll-wild", "roll-ally-miss", "roll-wild-miss");
+      void el.offsetWidth;
+      el.classList.add(cls);
+      setTimeout(() => el.classList.remove(cls), 720);
     }
 
     function triggerPhysical2D(who, missed) {
@@ -1485,6 +1527,14 @@
           setTint(who, "#4ade80", 0.36, 0.65);
         }
         await new Promise((r) => setTimeout(r, 560));
+      } else if (kind === "rollout") {
+        // Desenrollar: el Pokémon rueda rodando hacia el rival (o pasa de largo a un costado si falla)
+        state.jump = { active: true, who, t: 0, dur: 0.68, missSide, spin: true };
+        if (!inAR) triggerRoll2D(who, !hit);
+        await new Promise((r) => setTimeout(r, 350));
+        playImpactSfx();
+        if (hit && damage > 0) setTint(foeWho, "#d97706", 0.50, 0.36);
+        await new Promise((r) => setTimeout(r, 350));
       } else if (kind === "rockfall") {
         if (fromPos && toPos) spawnRockfall3D(fromPos, toPos, missSide);
         else spawnRockfall2D(foeWho, missSide);
@@ -1586,11 +1636,14 @@
     function update3D(dt, camPos, wildGrp, allyGrp, wildSpr, allySpr) {
       let wildJumpOffset = [0, 0, 0];
       let allyJumpOffset = [0, 0, 0];
+      let wildJumpRotZ = 0;
+      let allyJumpRotZ = 0;
       if (state.jump.active) {
         state.jump.t += dt;
         const u = Math.min(1, state.jump.t / state.jump.dur);
         const strike = u < 0.52 ? u / 0.52 : (1 - u) / 0.48;
-        const arcY = Math.sin(u * Math.PI) * 0.42;
+        const arcY = state.jump.spin ? Math.abs(Math.sin(u * Math.PI * 3)) * 0.14 : Math.sin(u * Math.PI) * 0.42;
+        const rotZ = state.jump.spin ? (state.jump.who === "player" ? -u * Math.PI * 4 : u * Math.PI * 4) : 0;
         if (wildGrp && allyGrp) {
           const from = state.jump.who === "player" ? allyGrp.position : wildGrp.position;
           const to = state.jump.who === "player" ? wildGrp.position : allyGrp.position;
@@ -1603,10 +1656,48 @@
             dx += px * 0.85 * state.jump.missSide * strike;
             dz += pz * 0.85 * state.jump.missSide * strike;
           }
-          if (state.jump.who === "player") allyJumpOffset = [dx, arcY, dz];
-          else wildJumpOffset = [dx, arcY, dz];
+          if (state.jump.who === "player") { allyJumpOffset = [dx, arcY, dz]; allyJumpRotZ = rotZ; }
+          else { wildJumpOffset = [dx, arcY, dz]; wildJumpRotZ = rotZ; }
         }
         if (u >= 1) state.jump.active = false;
+      }
+
+      // Peluche Sustituto 3D + retroceso suave del Pokémon detrás del muñeco
+      state.wildSub.amt += ((state.wildSub.active ? 1 : 0) - state.wildSub.amt) * Math.min(1, dt * 10);
+      state.playerSub.amt += ((state.playerSub.active ? 1 : 0) - state.playerSub.amt) * Math.min(1, dt * 10);
+      let wildSubOffset = [0, 0, 0];
+      let allySubOffset = [0, 0, 0];
+      if (wildGrp && allyGrp) {
+        const bx = wildGrp.position.x - allyGrp.position.x;
+        const bz = wildGrp.position.z - allyGrp.position.z;
+        const bLen = Math.hypot(bx, bz) || 1;
+        const ux = bx / bLen, uz = bz / bLen; // de aliado hacia salvaje
+        if (state.wildSub.amt > 0.01) {
+          wildSubOffset = [ux * 0.52 * state.wildSub.amt, 0, uz * 0.52 * state.wildSub.amt];
+        }
+        if (state.playerSub.amt > 0.01) {
+          allySubOffset = [-ux * 0.52 * state.playerSub.amt, 0, -uz * 0.52 * state.playerSub.amt];
+        }
+        if (wildSubMesh) {
+          const vis = state.wildSub.amt > 0.02 && wildGrp.visible;
+          wildSubMesh.visible = vis;
+          if (vis) {
+            wildSubMesh.position.copy(wildGrp.position);
+            const sc = Math.max(0.01, state.wildSub.amt);
+            wildSubMesh.scale.set(sc, sc, 1);
+            if (camPos) wildSubMesh.rotation.y = Math.atan2(camPos.x - wildSubMesh.position.x, camPos.z - wildSubMesh.position.z);
+          }
+        }
+        if (allySubMesh) {
+          const vis = state.playerSub.amt > 0.02 && allyGrp.visible;
+          allySubMesh.visible = vis;
+          if (vis) {
+            allySubMesh.position.copy(allyGrp.position);
+            const sc = Math.max(0.01, state.playerSub.amt);
+            allySubMesh.scale.set(sc, sc, 1);
+            if (camPos) allySubMesh.rotation.y = Math.atan2(camPos.x - allySubMesh.position.x, camPos.z - allySubMesh.position.z);
+          }
+        }
       }
 
       const applyTint = (slot, sprMesh) => {
@@ -1821,6 +1912,8 @@
 
       return {
         wildJumpOffset, allyJumpOffset,
+        wildJumpRotZ, allyJumpRotZ,
+        wildSubOffset, allySubOffset,
         wildClipY, allyClipY,
         allyRecallScale, allyRecallFlash,
         wildCaptureScale, wildCaptureFlash,
@@ -1828,7 +1921,7 @@
       };
     }
 
-    return { playMove, playFaint, playRecall, playSendOut, playWildCapture, playEvolution, resetSpriteFx, update3D, getBeamColors };
+    return { playMove, playFaint, playRecall, playSendOut, playWildCapture, playEvolution, setSubstitute, resetSpriteFx, update3D, getBeamColors };
   }
 
   global.BattleVFX = { createBattleVFX, getBeamColors, TYPE_BEAM_COLORS };

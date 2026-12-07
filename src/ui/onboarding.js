@@ -608,6 +608,7 @@
         const slot = document.createElement("button");
         slot.type = "button";
         slot.className = "bw-slot" + (idx === 0 ? " lead" : "") + (mon.hp <= 0 ? " fainted" : "") + (selectedIdx === idx ? " selected" : "");
+        slot.dataset.partyIdx = String(idx);
         slot.innerHTML = `
           <div class="bw-slot-spr">
             <img src="Sprites/${mon.shiny ? "Shiny/" : ""}${mon.id}.gif" alt="${mon.name}" onerror="this.onerror=null;this.src='Sprites/${mon.id}.png'">
@@ -627,7 +628,83 @@
             </div>
           </div>
         `;
-        slot.onclick = () => openPartyModal(selectedIdx === idx ? -1 : idx);
+
+        // Drag & drop (mouse + touch) para reordenar el equipo arrastrando; click normal abre opciones
+        let dragMoved = false;
+        slot.addEventListener("pointerdown", (ev) => {
+          if (ev.button !== 0 && ev.pointerType === "mouse") return;
+          if (save.party.length < 2) return;
+          const startX = ev.clientX;
+          const startY = ev.clientY;
+          let dragging = false;
+          let ghost = null;
+          let targetIdx = -1;
+          dragMoved = false;
+
+          const clearHighlights = () => {
+            grid.querySelectorAll(".bw-slot.drop-target").forEach((el) => el.classList.remove("drop-target"));
+          };
+
+          const onMove = (me) => {
+            const dx = me.clientX - startX;
+            const dy = me.clientY - startY;
+            if (!dragging && Math.hypot(dx, dy) > 10) {
+              dragging = true;
+              dragMoved = true;
+              slot.classList.add("dragging");
+              ghost = slot.cloneNode(true);
+              ghost.classList.remove("dragging", "selected");
+              ghost.classList.add("bw-drag-ghost");
+              ghost.style.width = slot.offsetWidth + "px";
+              ghost.style.margin = "0";
+              document.body.appendChild(ghost);
+            }
+            if (dragging && ghost) {
+              me.preventDefault();
+              ghost.style.left = me.clientX + "px";
+              ghost.style.top = me.clientY + "px";
+              clearHighlights();
+              const under = document.elementFromPoint(me.clientX, me.clientY);
+              const hitSlot = under && under.closest ? under.closest(".bw-slot") : null;
+              if (hitSlot && hitSlot !== slot && hitSlot.dataset.partyIdx !== undefined) {
+                targetIdx = Number(hitSlot.dataset.partyIdx);
+                hitSlot.classList.add("drop-target");
+              } else {
+                targetIdx = -1;
+              }
+            }
+          };
+
+          const onUp = () => {
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            window.removeEventListener("pointercancel", onUp);
+            slot.classList.remove("dragging");
+            clearHighlights();
+            if (ghost) ghost.remove();
+            if (dragging && targetIdx >= 0 && targetIdx !== idx && targetIdx < save.party.length) {
+              const tmp = save.party[idx];
+              save.party[idx] = save.party[targetIdx];
+              save.party[targetIdx] = tmp;
+              global.GameState.writeSave(save);
+              refreshTrainerBar();
+              if (idx === 0 || targetIdx === 0) {
+                const lead = save.party[0];
+                if (lead) hooks.showPokemon(lead.id, lead.shiny, { silent: true });
+              }
+              openPartyModal(-1);
+            }
+          };
+
+          window.addEventListener("pointermove", onMove, { passive: false });
+          window.addEventListener("pointerup", onUp);
+          window.addEventListener("pointercancel", onUp);
+        });
+
+        slot.onclick = () => {
+          if (dragMoved) { dragMoved = false; return; }
+          openPartyModal(selectedIdx === idx ? -1 : idx);
+        };
         grid.appendChild(slot);
       });
 
@@ -697,7 +774,7 @@
 
         cmdBar.appendChild(btns);
       } else {
-        cmdBar.innerHTML = `<div class="bw-cmd-prompt">Tocá un Pokémon para ver sus datos o cambiar su orden.</div>`;
+        cmdBar.innerHTML = `<div class="bw-cmd-prompt">Tocá un Pokémon para ver sus datos o arrastralo para cambiar su orden.</div>`;
       }
       bwWrap.appendChild(cmdBar);
       menuModalBody.appendChild(bwWrap);

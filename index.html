@@ -141,6 +141,21 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .jump-wild{animation:jumpWild .72s ease-in-out}
 .jump-ally-miss{animation:jumpAllyMiss .72s ease-in-out}
 .jump-wild-miss{animation:jumpWildMiss .72s ease-in-out}
+@keyframes rollAlly{0%{transform:translate(-50%,-100%) rotate(0deg)}45%{transform:translate(38%,-106%) rotate(360deg)}58%{transform:translate(46%,-98%) rotate(540deg)}100%{transform:translate(-50%,-100%) rotate(720deg)}}
+@keyframes rollWild{0%{transform:translate(-50%,-100%) rotate(0deg)}45%{transform:translate(-135%,-98%) rotate(-360deg)}58%{transform:translate(-142%,-88%) rotate(-540deg)}100%{transform:translate(-50%,-100%) rotate(-720deg)}}
+@keyframes rollAllyMiss{0%{transform:translate(-50%,-100%) rotate(0deg)}55%{transform:translate(10%,-145%) rotate(420deg)}100%{transform:translate(-50%,-100%) rotate(720deg)}}
+@keyframes rollWildMiss{0%{transform:translate(-50%,-100%) rotate(0deg)}55%{transform:translate(-110%,-135%) rotate(-420deg)}100%{transform:translate(-50%,-100%) rotate(-720deg)}}
+.roll-ally{animation:rollAlly .68s ease-in-out}
+.roll-wild{animation:rollWild .68s ease-in-out}
+.roll-ally-miss{animation:rollAllyMiss .68s ease-in-out}
+.roll-wild-miss{animation:rollWildMiss .68s ease-in-out}
+/* ---- Sustituto 2D (peluche al frente + Pokémon retrocede atrás) ---- */
+.sub-doll-2d{position:absolute;left:0;top:0;transform:translate(-50%,-100%) scale(0);image-rendering:pixelated;pointer-events:none;z-index:12;opacity:0;transition:transform .25s ease-out,opacity .22s}
+#ground .sub-doll-2d{width:76px;height:auto}
+#allyGround .sub-doll-2d{width:96px;height:auto}
+#ground.has-sub .sub-doll-2d,#allyGround.has-sub .sub-doll-2d{transform:translate(-50%,-100%) scale(1);opacity:1}
+#ground.has-sub #sprite{transform:translate(calc(-50% + 34px),calc(-100% - 16px)) scale(.84);opacity:.78;transition:transform .28s,opacity .28s}
+#allyGround.has-sub #allySprite{transform:translate(calc(-50% - 42px),calc(-100% + 12px)) scale(.84);opacity:.82;transition:transform .28s,opacity .28s}
 .vfx-orb-2d{position:absolute;border-radius:3px;pointer-events:none;z-index:13;opacity:0;animation:orbFly .52s ease-out forwards}
 @keyframes orbFly{0%{transform:translate(-50%,-50%) scale(.7);opacity:0}18%{opacity:1}82%{opacity:.95}100%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.45);opacity:0}}
 .vfx-arrow-2d{position:absolute;font-size:17px;font-weight:700;pointer-events:none;z-index:14;text-shadow:-1px -1px 0 #111,1px -1px 0 #111,-1px 1px 0 #111,1px 1px 0 #111}
@@ -207,6 +222,9 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 @media (max-width:440px){.bw-party-grid{grid-template-columns:1fr}}
 .bw-slot{position:relative;text-align:left;width:100%;padding:8px 10px 7px;min-height:76px;border:2px solid #38bdf8;border-radius:0;clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 10px,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px),0 10px);background:linear-gradient(180deg,#1c4d66 0%,#13364b 100%);color:#fff;display:flex;align-items:center;gap:8px;cursor:pointer;transition:filter .12s,transform .1s}
 .bw-slot:hover,.bw-slot.selected{filter:brightness(1.16);border-color:#7dd3fc}
+.bw-slot.dragging{opacity:.32}
+.bw-slot.drop-target{border-color:#facc15!important;filter:brightness(1.26);transform:scale(1.03)}
+.bw-drag-ghost{position:fixed;z-index:99;pointer-events:none;opacity:.92;transform:translate(-50%,-50%) scale(1.04);box-shadow:0 10px 24px rgba(0,0,0,.6)}
 .bw-slot.lead{background:linear-gradient(180deg,#1e88c8 0%,#126096 100%);border-color:#7dd3fc}
 .bw-slot.fainted{background:linear-gradient(180deg,#5b2330 0%,#3a141e 100%);border-color:#f87171}
 @media (min-width:441px){.bw-slot:nth-child(2n){margin-top:10px}}
@@ -298,8 +316,8 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <div id="stage">
  <div id="scene"></div>
  <video id="cam" playsinline muted autoplay></video>
- <div id="ground"><div id="shadow"></div><div id="sprite"><img id="img" alt="Sprite de Pokémon"></div></div>
- <div id="allyGround"><div id="allyShadow"></div><div id="allySprite"><img id="allyImg" alt="Tu Pokémon"></div></div>
+ <div id="ground"><div id="shadow"></div><div id="sprite"><img id="img" alt="Sprite de Pokémon"></div><img id="wildSub" class="sub-doll-2d" src="assets/ui/substitute-front.png?v=1" alt="Sustituto"></div>
+ <div id="allyGround"><div id="allyShadow"></div><div id="allySprite"><img id="allyImg" alt="Tu Pokémon"></div><img id="allySub" class="sub-doll-2d" src="assets/ui/substitute-back.png?v=1" alt="Sustituto"></div>
  <div id="battleHud" hidden>
   <div class="g5-plate foe">
    <img class="g5-bg" src="assets/ui/hp-foe.png?v=3" alt="">
@@ -417,13 +435,13 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/audio/sfx.js?v=1"></script>
 <script src="src/battle/type-chart.js"></script>
 <script src="src/battle/ai.js"></script>
-<script src="src/battle/engine.js?v=5"></script>
-<script src="src/battle/vfx.js?v=10"></script>
+<script src="src/battle/engine.js?v=6"></script>
+<script src="src/battle/vfx.js?v=11"></script>
 <script src="src/game/items.js?v=6"></script>
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=5"></script>
-<script src="src/ui/battle-ui.js?v=12"></script>
-<script src="src/ui/onboarding.js?v=11"></script>
+<script src="src/ui/battle-ui.js?v=13"></script>
+<script src="src/ui/onboarding.js?v=12"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
 const img=$("img"), shadow=$("shadow"), spriteEl=$("sprite");
@@ -1152,8 +1170,10 @@ function onFrame(t,frame){
     if(u>=1){dropAnim.active=false;dropAnim.phase="idle"}
    }
   }
-  const vfxOut=battleVFX?battleVFX.update3D(dt,lastViewerPos,grp,allyGrp,spr,allySpr):{wildJumpOffset:[0,0,0],allyJumpOffset:[0,0,0],wildClipY:0,allyClipY:0,allyRecallScale:1,allyRecallFlash:0,wildCaptureScale:1,wildCaptureFlash:0};
+  const vfxOut=battleVFX?battleVFX.update3D(dt,lastViewerPos,grp,allyGrp,spr,allySpr):{wildJumpOffset:[0,0,0],allyJumpOffset:[0,0,0],wildJumpRotZ:0,allyJumpRotZ:0,wildSubOffset:[0,0,0],allySubOffset:[0,0,0],wildClipY:0,allyClipY:0,allyRecallScale:1,allyRecallFlash:0,wildCaptureScale:1,wildCaptureFlash:0,allyEvoLiftY:0,allyEvoFlash:0};
   const [wJx,wJy,wJz]=vfxOut.wildJumpOffset, [aJx,aJy,aJz]=vfxOut.allyJumpOffset;
+  const [wSxOff,wSyOff,wSzOff]=vfxOut.wildSubOffset||[0,0,0];
+  const [aSxOff,aSyOff,aSzOff]=vfxOut.allySubOffset||[0,0,0];
   const wClip=vfxOut.wildClipY||0, aClip=vfxOut.allyClipY||0;
   const wCapSc=vfxOut.wildCaptureScale??1;
   battleFx.wildLunge=Math.max(0,battleFx.wildLunge-dt*4.5);
@@ -1161,13 +1181,14 @@ function onFrame(t,frame){
   battleFx.wildHit=Math.max(0,battleFx.wildHit-dt*3.5);
   battleFx.playerHit=Math.max(0,battleFx.playerHit-dt*3.5);
   spr.scale.set(w*sxMul*wCapSc,h*syMul*wCapSc,1);
-  spr.position.set(S["sprite.x"]*.004+wJx,footOffset+extraY+wJy-wClip*h+S["sprite.lift"]*.004,wJz);
+  spr.position.set(S["sprite.x"]*.004+wJx+wSxOff,footOffset+extraY+wJy+wSyOff-wClip*h+S["sprite.lift"]*.004,wJz+wSzOff);
+  spr.rotation.z=vfxOut.wildJumpRotZ||0;
   spr.material.uniforms.uClipY.value=wClip;
   spr.material.uniforms.uFlash.value=Math.max(battleFx.wildHit>.5?1:0,vfxOut.wildCaptureFlash||0);
   const shFactor=extraY>0?1/(1+extraY*(flt?.65:1.1)):1;
   const sw=visW*.85*S["shadow.sx"]*shFactor*(1-wClip)*wCapSc;
   shd.scale.set(sw,1,sw*.55*S["shadow.sy"]);
-  shd.position.set(S["shadow.x"]*.004+wJx,.003,S["shadow.y"]*.004+wJz);
+  shd.position.set(S["shadow.x"]*.004+wJx+wSxOff,.003,S["shadow.y"]*.004+wJz+wSzOff);
   shd.material.opacity=S["shadow.op"]*(extraY>0?Math.max(.35,shFactor):1)*(1-wClip)*wCapSc;
   // Renderizar también a tu Pokémon (back sprite) a 2 metros en combate AR
   if(battleActive&&allyTex&&allyGrp.visible){
@@ -1209,13 +1230,14 @@ function onFrame(t,frame){
    aExtraY+=evoLift;
    const rSc=vfxOut.allyRecallScale??1;
    allySpr.scale.set(aw*aSx*rSc,ah*aSy*rSc,1);
-   allySpr.position.set(aJx,aFoot+aExtraY+aJy-aClip*ah,aJz);
+   allySpr.position.set(aJx+aSxOff,aFoot+aExtraY+aJy+aSyOff-aClip*ah,aJz+aSzOff);
+   allySpr.rotation.z=vfxOut.allyJumpRotZ||0;
    allySpr.material.uniforms.uClipY.value=aClip;
    allySpr.material.uniforms.uFlash.value=Math.max(battleFx.playerHit>.5?1:0,vfxOut.allyRecallFlash||0,vfxOut.allyEvoFlash||0);
    const aShF=aExtraY>0?1/(1+aExtraY*(aFlt?.65:1.1)):1;
    const aSw=aVisW*.85*S["shadow.sx"]*aShF*(1-aClip)*rSc;
    allyShd.scale.set(aSw,1,aSw*.55*S["shadow.sy"]);
-   allyShd.position.set(aJx,.003,aJz);
+   allyShd.position.set(aJx+aSxOff,.003,aJz+aSzOff);
    allyShd.material.opacity=S["shadow.op"]*(aExtraY>0?Math.max(.35,aShF):1)*(1-aClip)*rSc;
   }
   if(dustList.length){
@@ -1374,6 +1396,8 @@ async function init(){
   getCamPos:()=>lastViewerPos,
   isInAR:()=>Boolean(ses&&placed),
   stageEl,
+  wildGroundEl:$("ground"),
+  allyGroundEl:$("allyGround"),
   wildSpriteEl:spriteEl,
   allySpriteEl,
   wildImg:img,
@@ -1421,6 +1445,9 @@ async function init(){
   },
   onWildCapture: async (opts) => {
    if(battleVFX)await battleVFX.playWildCapture(opts);
+  },
+  onSubstitute: (who, active) => {
+   if(battleVFX)battleVFX.setSubstitute(who, active);
   },
   onFaint: async (who) => {
    if(battleVFX)await battleVFX.playFaint(who);
