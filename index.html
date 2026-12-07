@@ -512,11 +512,12 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/engine.js?v=8"></script>
 <script src="src/battle/vfx.js?v=12"></script>
 <script src="src/ar/wild-bush.js?v=2"></script>
+<script src="src/ar/wild-roam.js?v=1"></script>
 <script src="src/ar/companion.js?v=6"></script>
 <script src="src/ar/hand-pet.js?v=5"></script>
 <script src="src/game/items.js?v=7"></script>
-<script src="src/game/regions.js?v=3"></script>
-<script src="src/game/state.js?v=7"></script>
+<script src="src/game/regions.js?v=4"></script>
+<script src="src/game/state.js?v=8"></script>
 <script src="src/ui/battle-ui.js?v=17"></script>
 <script src="src/ui/onboarding.js?v=24"></script>
 <script>
@@ -674,7 +675,7 @@ function stopSampling(){clearInterval(sampTimer);sampTimer=null;lastRGB=null;tin
 /* ---- AR de piso: WebXR (hit-test + light-estimation + escala métrica real) con three.js ---- */
 const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip");
 let R,sc3,cam3,reticle,grp,spr,shd,shdProj,allyGrp,allySpr,allyShd,allyShdProj,allyTex=null,allyFr=[],allyFi=0,allyFt=0,dustGrp,dustTex=null,dustList=[],tex=null,lc,lcQ=null,ses=null,hit=null,probe=null,glBind=null,camRT=null,camSc=null,camCam=null,camThreeTex=null,camBuf=new Uint8Array(64),groundRGB=[.5,.5,.5],camBacklight=0,camRimRGB=[1,.96,.88],arLightDir={x:0,y:1,z:0,valid:false},depthTex=null,depthW=0,depthH=0,depthMat4=null,depthRawToMeters=.001,depthReady=false,lastDepthInfo=null,camSampleBad=false,lightMode="none",lastCamSampleAt=0,lastCamOkAt=0,placed=false,fr=[],fi=0,ft=0;
-let battleActive=false, battleUI=null, battleVFX=null, wildBush=null, arCompanion=null, handPet=null, onboardingUI=null, lastViewerPos=null, lastViewerFwd=null;
+let battleActive=false, battleUI=null, battleVFX=null, wildBush=null, wildRoam=null, arCompanion=null, handPet=null, onboardingUI=null, lastViewerPos=null, lastViewerFwd=null;
 let allyCurrent={name:"",id:"",src:"",cors:true,heightMeters:0.7,weightKg:15,floatHint:"auto"};
 const sheetCache=new Map(); // Cache GPU de sheets decodificados (front/back) para cambio instantáneo
 const wildSheets={front:null,back:null,side:"front"};
@@ -1677,6 +1678,9 @@ function onFrame(t,frame){
      bHud.hidden=true;
     }
    }
+   if(wildRoam&&!battleActive&&placed){
+    wildRoam.update(dt,lastViewerPos,lastViewerFwd,lc,xrCam,grp.position.y);
+   }
   }
  }
  onFrame.p=t;R.render(sc3,cam3);
@@ -1691,6 +1695,7 @@ function setPlaced(v){
   reticle.children[0].material.opacity=.85;
   resetTerrainEst();clearDust();dropAnim.active=false;
   if(wildBush)wildBush.clear();
+  if(wildRoam)wildRoam.clear();
   if(arCompanion)arCompanion.clear();
   if(handPet)handPet.stop();
   const bHud=$("arBushHud"); if(bHud)bHud.hidden=true;
@@ -1751,7 +1756,7 @@ async function startAR(){
  }
  if(!ses){say("No se pudo iniciar el AR: "+((lastErr&&(lastErr.message||lastErr.name))||"permiso o dispositivo no compatible"));return}
  depthReady=false; lastDepthInfo=null;
- ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;depthReady=false;lastDepthInfo=null;lightMode="none";if(wildBush)wildBush.clear();if(arCompanion)arCompanion.clear();if(handPet)handPet.stop();const bHud=$("arBushHud");if(bHud)bHud.hidden=true;moveBattleDomToAR(false);arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
+ ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;depthReady=false;lastDepthInfo=null;lightMode="none";if(wildBush)wildBush.clear();if(wildRoam)wildRoam.clear();if(arCompanion)arCompanion.clear();if(handPet)handPet.stop();const bHud=$("arBushHud");if(bHud)bHud.hidden=true;moveBattleDomToAR(false);arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
  ses.addEventListener("select",()=>{
   if(!placed&&tex&&reticle.visible){
    const anchor=new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
@@ -1771,6 +1776,24 @@ async function startAR(){
       pendingBushPos=res.bushPos?res.bushPos.clone():null;
       if(window.BattleSFX)window.BattleSFX.buff();
       battleUI.startBattle(res.wildMon,"wild");
+     }
+     return;
+    }
+   }
+   if(wildRoam){
+    const rRes=wildRoam.tryTap({isXRSelect:true});
+    if(rRes.handled){
+     if(rRes.tooFar){
+      arMsg(`Too far away (${rRes.dist.toFixed(1)} m). Move closer to engage ${rRes.wildMon.name}!`);
+     }else if(rRes.triggered&&rRes.wildMon){
+      if(wildBush)wildBush.clear();
+      const bHud=$("arBushHud"); if(bHud)bHud.hidden=true;
+      pendingBushPos=rRes.pos?rRes.pos.clone():null;
+      if(rRes.temperament==="sleeping"){
+       arMsg(`💤 You approached the sleeping ${rRes.wildMon.name}!`);
+      }
+      if(window.BattleSFX)window.BattleSFX.buff();
+      battleUI.startBattle(rRes.wildMon,"wild");
      }
      return;
     }
@@ -1923,6 +1946,31 @@ async function init(){
   allyImg
  });
  wildBush=ARWildBush.createWildBushController({ getScene:()=>sc3 });
+ wildRoam=window.ARWildRoam?ARWildRoam.createWildRoamController({
+  getScene:()=>sc3,
+  getPartnerPos:()=>(placed&&grp?grp.position:null),
+  loadWildSheet:async (mon)=>{
+   const f=await findSprite(mon.id,Boolean(mon.shiny));
+   if(!f||f.cors===false)return null;
+   const res=await getCachedSheet(`${mon.id}|${mon.shiny?1:0}|front`,f.src,f.mime,img);
+   if(!res||!res.t)return null;
+   const t=res.t.clone();
+   t.needsUpdate=true;
+   t.magFilter=t.minFilter=THREE.NearestFilter;
+   t.generateMipmaps=false;
+   t.repeat.set(1/Math.max(1,res.frames.length),1);
+   t.offset.set(0,0);
+   return { tex:t, fw:res.w, fh:res.h, frames:res.frames.length, durs:res.frames };
+  },
+  onAggroBattle:(wildMon,engagePos)=>{
+   if(battleActive||!battleUI)return;
+   if(wildBush)wildBush.clear();
+   const bHud=$("arBushHud"); if(bHud)bHud.hidden=true;
+   pendingBushPos=engagePos?engagePos.clone():null;
+   arMsg(`⚠️ A wild ${wildMon.name} spotted you and attacked!`);
+   battleUI.startBattle(wildMon,"wild");
+  }
+ }):null;
  const startCompanionMove=(dest)=>{
   if(!grp||!dest)return;
   const d=grp.position.distanceTo(dest);
@@ -1962,6 +2010,7 @@ async function init(){
    if(handPet)handPet.stop();
    const bHud=$("arBushHud"); if(bHud)bHud.hidden=true;
    battleActive=true;
+   if(wildRoam)wildRoam.setPaused(true);
    stageEl.classList.add("in-battle");
    arUI.classList.add("in-battle");
    battleVFX.resetSpriteFx("wild");
@@ -2145,6 +2194,7 @@ async function init(){
    battleActive=false;
    stageEl.classList.remove("in-battle");
    arUI.classList.remove("in-battle");
+   if(wildRoam)wildRoam.setPaused(false);
    if(battleVFX){battleVFX.resetSpriteFx("wild");battleVFX.resetSpriteFx("player")}
    if(allyGrp)allyGrp.visible=false;
    if(onboardingUI)onboardingUI.refreshTrainerBar();
