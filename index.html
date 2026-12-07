@@ -634,7 +634,7 @@ function stopSampling(){clearInterval(sampTimer);sampTimer=null;lastRGB=null;tin
 
 /* ---- AR de piso: WebXR (hit-test + light-estimation + escala métrica real) con three.js ---- */
 const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip");
-let R,sc3,cam3,reticle,grp,spr,shd,shdProj,allyGrp,allySpr,allyShd,allyShdProj,allyTex=null,allyFr=[],allyFi=0,allyFt=0,dustGrp,dustTex=null,dustList=[],tex=null,lc,lcQ=null,ses=null,hit=null,probe=null,glBind=null,camRT=null,camSc=null,camCam=null,camThreeTex=null,camBuf=new Uint8Array(64),groundRGB=[.5,.5,.5],camSampleBad=false,lightMode="none",lastCamSampleAt=0,lastCamOkAt=0,placed=false,fr=[],fi=0,ft=0;
+let R,sc3,cam3,reticle,grp,spr,shd,shdProj,allyGrp,allySpr,allyShd,allyShdProj,allyTex=null,allyFr=[],allyFi=0,allyFt=0,dustGrp,dustTex=null,dustList=[],tex=null,lc,lcQ=null,ses=null,hit=null,probe=null,glBind=null,camRT=null,camSc=null,camCam=null,camThreeTex=null,camBuf=new Uint8Array(64),groundRGB=[.5,.5,.5],camBacklight=0,camRimRGB=[1,.96,.88],arLightDir={x:0,y:1,z:0,valid:false},camSampleBad=false,lightMode="none",lastCamSampleAt=0,lastCamOkAt=0,placed=false,fr=[],fi=0,ft=0;
 let battleActive=false, battleUI=null, battleVFX=null, wildBush=null, onboardingUI=null, lastViewerPos=null, lastViewerFwd=null;
 let allyCurrent={name:"",id:"",src:"",cors:true,heightMeters:0.7,weightKg:15,floatHint:"auto"};
 const sheetCache=new Map(); // Cache GPU de sheets decodificados (front/back) para cambio instantáneo
@@ -719,7 +719,7 @@ function initGL(){
  shd=new THREE.Mesh(flat(new THREE.PlaneGeometry(1,1)),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,
   map:cTex(128,128,x=>{const g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,"#000");g.addColorStop(.55,"#000");g.addColorStop(1,"rgba(0,0,0,0)");x.fillStyle=g;x.fillRect(0,0,128,128)})}));
  shd.renderOrder=2;
- // Helper para crear material shader con gradiente de luz de 4 esquinas (+ tinte VFX + recorte al piso al debilitarse)
+ // Helper para crear material shader con gradiente de luz de 4 esquinas + backlighting (borde iluminado + frente oscurecido)
  const makeLitSpriteMat=()=>new THREE.ShaderMaterial({
   uniforms:{
    tMap:{value:null},
@@ -731,15 +731,22 @@ function initGL(){
    uFlash:{value:0},
    uClipY:{value:0},
    uTintColor:{value:new THREE.Color(1,1,1)},
-   uTintAmt:{value:0}
+   uTintAmt:{value:0},
+   uBacklight:{value:0},
+   uRimColor:{value:new THREE.Color(1,0.96,0.88)},
+   uTexel:{value:new THREE.Vector2(0.018,0.018)}
   },
   vertexShader:"varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
   fragmentShader:`
    uniform sampler2D tMap;
-   uniform vec2 uFrame;
-   uniform vec3 uTL,uTR,uBL,uBR,uTintColor;
-   uniform float uFlash,uClipY,uTintAmt;
+   uniform vec2 uFrame,uTexel;
+   uniform vec3 uTL,uTR,uBL,uBR,uTintColor,uRimColor;
+   uniform float uFlash,uClipY,uTintAmt,uBacklight;
    varying vec2 vUv;
+   float aAt(vec2 uv){
+    if(uv.x<0.0||uv.x>1.0||uv.y<uClipY||uv.y>1.0)return 0.0;
+    return step(0.5,texture2D(tMap,vec2(uFrame.x+uv.x*uFrame.y,uv.y)).a);
+   }
    void main(){
     if(vUv.y<uClipY)discard;
     vec4 c=texture2D(tMap,vec2(uFrame.x+vUv.x*uFrame.y,vUv.y));
@@ -747,7 +754,18 @@ function initGL(){
     vec3 topC=mix(uTL,uTR,vUv.x);
     vec3 botC=mix(uBL,uBR,vUv.x);
     vec3 lit=mix(botC,topC,vUv.y);
-    vec3 col=mix(c.rgb*lit,uTintColor,uTintAmt);
+    vec3 col=c.rgb*lit;
+    if(uBacklight>0.02){
+     // Luz fuerte detrás del Pokémon: oscurece el frente y añade borde luminoso (rim/backlighting)
+     col*=mix(1.0,0.44,uBacklight);
+     float aU=aAt(vUv+vec2(0.0,uTexel.y));
+     float aL=aAt(vUv+vec2(-uTexel.x,0.0));
+     float aR=aAt(vUv+vec2(uTexel.x,0.0));
+     float edge=1.0-min(aU,min(aL,aR));
+     float rim=edge*(0.45+0.55*vUv.y);
+     col+=uRimColor*rim*uBacklight*1.25;
+    }
+    col=mix(col,uTintColor,uTintAmt);
     col=mix(col,vec3(1.0),uFlash);
     gl_FragColor=vec4(col,c.a);
    }`,
@@ -1130,8 +1148,15 @@ function arLight(e){
  const lumLin=.2126*rLin+.7152*gLin+.0722*bLin;
  const lumNorm=lumLin/(lumLin+.45);
  const base=[(rLin/maxLin)*lumNorm,(gLin/maxLin)*lumNorm,(bLin/maxLin)*lumNorm];
- // Si ARCore provee dirección de luz principal, proyectamos gradiente izq/der y arriba/abajo
+ // Si ARCore provee dirección de luz principal, la guardamos suavizada para sombras 360° y backlighting
  const d=e.primaryLightDirection;
+ if(d&&Number.isFinite(d.x)&&Number.isFinite(d.z)){
+  const a=arLightDir.valid?.18:1;
+  arLightDir.x+=(d.x-arLightDir.x)*a;
+  arLightDir.y+=((d.y??1)-arLightDir.y)*a;
+  arLightDir.z+=(d.z-arLightDir.z)*a;
+  arLightDir.valid=true;
+ }
  const dx=d?Math.max(-1,Math.min(1,d.x||0))*.32:0;
  const dy=d?Math.max(-1,Math.min(1,d.y||0))*.22:0;
  const sc=(mul)=>base.map(v=>Math.max(0,Math.min(1,v*mul)));
@@ -1187,6 +1212,14 @@ function sampleXRCamera(frame,vp){
    const quad=(idxs)=>{let r=0,g=0,b=0;for(const k of idxs){const o=k*4;r+=camBuf[o];g+=camBuf[o+1];b+=camBuf[o+2]}return [r/1020,g/1020,b/1020]};
    const bl=quad([0,1,4,5]), br=quad([2,3,6,7]), tl=quad([8,9,12,13]), tr=quad([10,11,14,15]);
    applyArCorners(tl,tr,bl,br,.25);
+   // Detección en vivo de contraluz (backlighting): fondo superior mucho más brillante que el piso frontal
+   const lum3=c=>c[0]*.299+c[1]*.587+c[2]*.114;
+   const topRaw=(lum3(tl)+lum3(tr))*.5, botRaw=(lum3(bl)+lum3(br))*.5;
+   const targetBack=Math.max(0,Math.min(1,(topRaw-botRaw-0.11)*2.6));
+   camBacklight+=(targetBack-camBacklight)*.22;
+   const rTop=[(tl[0]+tr[0])*.5,(tl[1]+tr[1])*.5,(tl[2]+tr[2])*.5];
+   const rMax=Math.max(rTop[0],rTop[1],rTop[2],0.05);
+   camRimRGB=[Math.min(1,rTop[0]/rMax+.18),Math.min(1,rTop[1]/rMax+.15),Math.min(1,rTop[2]/rMax+.10)];
    // Muestreamos los 4 píxeles centrales (zona del suelo/retícula) para distinguir pasto/tierra vs asfalto
    groundRGB=quad([5,6,9,10]);
    lightMode="xr-camera";
@@ -1224,9 +1257,22 @@ function onFrame(t,frame){
     arTip.textContent="Apuntá al piso y mové el celular despacio para detectar una superficie horizontal.";
    }
   }
-  // Prioridad: muestreo directo de la cámara AR en vivo; si no está disponible, usar light-probe
+  // Prioridad: muestreo directo de la cámara AR en vivo; siempre leemos primaryLightDirection si ARCore la provee
   const camOk=sampleXRCamera(frame,vp);
-  if(!camOk&&probe){const e=frame.getLightEstimate(probe);if(e)arLight(e)}
+  if(probe){
+   const e=frame.getLightEstimate(probe);
+   if(e){
+    const d=e.primaryLightDirection;
+    if(d&&Number.isFinite(d.x)&&Number.isFinite(d.z)){
+     const a=arLightDir.valid?.15:1;
+     arLightDir.x+=(d.x-arLightDir.x)*a;
+     arLightDir.y+=((d.y??1)-arLightDir.y)*a;
+     arLightDir.z+=(d.z-arLightDir.z)*a;
+     arLightDir.valid=true;
+    }
+    if(!camOk)arLight(e);
+   }
+  }
   if(placed){
    if(vp){
     const q=vp.transform.position;
@@ -1348,12 +1394,35 @@ function onFrame(t,frame){
   spr.rotation.z=vfxOut.wildJumpRotZ||0;
   spr.material.uniforms.uClipY.value=wClip;
   spr.material.uniforms.uFlash.value=Math.max(battleFx.wildHit>.5?1:0,vfxOut.wildCaptureFlash||0);
-  // Dirección y alargamiento de la sombra proyectada según iluminación real de 4 cuadrantes
+  // Dirección 360° de la sombra y contraluz (backlighting): puede proyectarse hacia atrás (+Z/-Z) o hacia adelante si hay luz atrás
   const lumC=c=>(c?.r||1)*.299+(c?.g||1)*.587+(c?.b||1)*.114;
   const lLeft=(lumC(lcQ.tl)+lumC(lcQ.bl))*.5, lRight=(lumC(lcQ.tr)+lumC(lcQ.br))*.5;
   const lTop=(lumC(lcQ.tl)+lumC(lcQ.tr))*.5;
-  const shSkewX=Math.max(-.55,Math.min(.55,(lLeft-lRight)*1.4+.22));
-  const shLenZ=Math.max(.38,Math.min(.92,.48+(1-Math.min(1,lTop))*.42));
+  const calcLightVec=(yawAng)=>{
+   let blAmt=camBacklight;
+   let skewX=(lLeft-lRight)*1.45;
+   // Por defecto si hay contraluz fuerte proyecta hacia adelante (-lenZ), sino hacia atrás (+lenZ)
+   let baseLen=Math.max(.38,Math.min(.92,.50+(1-Math.min(1,lTop))*.40));
+   let lenZ=blAmt>.32?-baseLen*(0.65+blAmt*0.45):baseLen;
+   if(arLightDir.valid){
+    const s=Math.sin(yawAng), c=Math.cos(yawAng);
+    const dotFront=arLightDir.x*s+arLightDir.z*c; // >0 luz adelante del Pokémon, <0 luz detrás (contraluz)
+    const dotRight=arLightDir.x*c-arLightDir.z*s;
+    const probeBack=Math.max(0,Math.min(1,(-dotFront-.12)*1.35));
+    blAmt=Math.max(blAmt,probeBack);
+    skewX=skewX*.45+(-dotRight*.75)*.55;
+    if(Math.abs(dotFront)>.12){
+     const signZ=dotFront<0?-1:1;
+     lenZ=signZ*Math.max(.36,Math.min(.95,.46+(1-Math.max(0,Math.min(1,arLightDir.y)))*.48));
+    }
+   }
+   return { skewX:Math.max(-.62,Math.min(.62,skewX)), lenZ, blAmt:Math.max(0,Math.min(1,blAmt)) };
+  };
+  const wLit=calcLightVec(spr.rotation.y||0);
+  const shSkewX=wLit.skewX, shLenZ=wLit.lenZ;
+  spr.material.uniforms.uBacklight.value=wLit.blAmt;
+  spr.material.uniforms.uRimColor.value.setRGB(camRimRGB[0],camRimRGB[1],camRimRGB[2]);
+  spr.material.uniforms.uTexel.value.set(1.6/Math.max(16,pw),1.6/Math.max(16,ph));
   const shFactor=extraY>0?1/(1+extraY*(flt?.65:1.1)):1;
   const sw=visW*.85*S["shadow.sx"]*shFactor*(1-wClip)*wCapSc;
   const shOp=S["shadow.op"]*(extraY>0?Math.max(.32,shFactor):1)*(1-wClip)*wCapSc;
@@ -1372,7 +1441,7 @@ function onFrame(t,frame){
     pu.uOpacity.value=shOp;
     pu.uClipY.value=wClip;
     shdProj.scale.set(w*sxMul*wCapSc,1,h*syMul*wCapSc);
-    shdProj.position.set(S["shadow.x"]*.004+wJx+wSxOff+extraY*shSkewX*.25,.003,S["shadow.y"]*.004+wJz+wSzOff-extraY*.18);
+    shdProj.position.set(S["shadow.x"]*.004+wJx+wSxOff+extraY*shSkewX*.25,.003,S["shadow.y"]*.004+wJz+wSzOff-extraY*Math.sign(shLenZ||1)*.18);
    }
   }
   // Renderizar también a tu Pokémon (back sprite) a 2 metros en combate AR
@@ -1439,6 +1508,10 @@ function onFrame(t,frame){
    allySpr.rotation.z=vfxOut.allyJumpRotZ||0;
    allySpr.material.uniforms.uClipY.value=aClip;
    allySpr.material.uniforms.uFlash.value=Math.max(battleFx.playerHit>.5?1:0,vfxOut.allyRecallFlash||0,vfxOut.allyEvoFlash||0);
+   const aLit=calcLightVec(allySpr.rotation.y||0);
+   allySpr.material.uniforms.uBacklight.value=aLit.blAmt;
+   allySpr.material.uniforms.uRimColor.value.setRGB(camRimRGB[0],camRimRGB[1],camRimRGB[2]);
+   allySpr.material.uniforms.uTexel.value.set(1.6/Math.max(16,apw),1.6/Math.max(16,aph));
    const aShF=aExtraY>0?1/(1+aExtraY*(aFlt?.65:1.1)):1;
    const aSw=aVisW*.85*S["shadow.sx"]*aShF*(1-aClip)*rSc;
    const aShOp=S["shadow.op"]*(aExtraY>0?Math.max(.32,aShF):1)*(1-aClip)*rSc;
@@ -1452,12 +1525,12 @@ function onFrame(t,frame){
      const apu=allyShdProj.material.uniforms;
      apu.tMap.value=allySpr.material.uniforms.tMap.value;
      apu.uFrame.value.copy(allySpr.material.uniforms.uFrame.value);
-     apu.uSkew.value.set(shSkewX,shLenZ);
+     apu.uSkew.value.set(aLit.skewX,aLit.lenZ);
      apu.uBlur.value=.016+aExtraY*.022;
      apu.uOpacity.value=aShOp;
      apu.uClipY.value=aClip;
      allyShdProj.scale.set(aw*aSx*rSc,1,ah*aSy*rSc);
-     allyShdProj.position.set(aJx+aSxOff+aExtraY*shSkewX*.25,.003,aJz+aSzOff-aExtraY*.18);
+     allyShdProj.position.set(aJx+aSxOff+aExtraY*aLit.skewX*.25,.003,aJz+aSzOff-aExtraY*Math.sign(aLit.lenZ||1)*.18);
     }
    }
   }
