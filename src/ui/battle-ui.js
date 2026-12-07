@@ -221,6 +221,43 @@
       bagMenu.hidden = false;
     }
 
+    function buildBattlePartyCard(mon, { accent, tagText, disabled, onClick }) {
+      const ratio = Math.max(0, Math.min(1, mon.hp / Math.max(1, mon.maxHp)));
+      const col = hpColor(ratio);
+      const curFloor = mon.level ** 3;
+      const nextFloor = (mon.level + 1) ** 3;
+      const expRatio = Math.max(0, Math.min(1, ((mon.exp || curFloor) - curFloor) / Math.max(1, nextFloor - curFloor)));
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bp-card";
+      btn.disabled = Boolean(disabled);
+      btn.style.setProperty("--mv-col", accent);
+      btn.innerHTML = `
+        <div class="bp-spr">
+          <img src="Sprites/${mon.shiny ? "Shiny/" : ""}${mon.id}.gif" alt="${mon.name}" onerror="this.onerror=null;this.src='Sprites/${mon.id}.png'">
+        </div>
+        <div class="bp-info">
+          <div class="bp-head">
+            <b class="bp-name">${mon.shiny ? "✨ " : ""}${mon.name} - Nv.${mon.level}${mon.status ? " [" + mon.status + "]" : ""}</b>
+            <span class="bp-tag">${tagText}</span>
+          </div>
+          <div class="bp-bar-row">
+            <span class="bp-bar-lbl" style="color:#4ade80">HP</span>
+            <div class="bp-bar-track"><div class="bp-bar-fill" style="width:${(ratio * 100).toFixed(1)}%;background:${col}"></div></div>
+            <span class="bp-bar-num">${mon.hp}/${mon.maxHp}</span>
+          </div>
+          <div class="bp-bar-row">
+            <span class="bp-bar-lbl" style="color:#38bdf8">EXP</span>
+            <div class="bp-bar-track"><div class="bp-bar-fill" style="width:${(expRatio * 100).toFixed(1)}%;background:#38bdf8"></div></div>
+            <span class="bp-bar-num">${Math.round(expRatio * 100)}%</span>
+          </div>
+        </div>
+      `;
+      btn.addEventListener("beforexrselect", (e) => e.preventDefault());
+      btn.onclick = onClick;
+      return btn;
+    }
+
     function showItemTargetMenu(item) {
       forcedSwitch = false;
       if (btnBackParty) btnBackParty.style.visibility = "visible";
@@ -229,9 +266,6 @@
       setLog(`¿En qué Pokémon querés usar ${item.name}?`);
       if (save && save.party) {
         for (const mon of save.party) {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "move-btn";
           let canUse = false;
           let hint = "";
           if (item.cat === "revive") {
@@ -242,17 +276,16 @@
             hint = canUse ? `Curar ${mon.status}` : "Sin estado";
           } else {
             canUse = mon.hp > 0 && mon.hp < mon.maxHp;
-            hint = canUse ? "Curar PS" : mon.hp <= 0 ? "Debilitado" : "PS llenos";
+            hint = canUse ? "Curar" : mon.hp <= 0 ? "Debilitado" : "Lleno";
           }
-          btn.disabled = !canUse;
-          btn.style.setProperty("--mv-col", canUse ? "#22c55e" : "#64748b");
-          btn.innerHTML = `
-            <div class="mv-top"><b>${mon.shiny ? "✨ " : ""}${mon.name}${mon.status ? " [" + mon.status + "]" : ""}</b><span>Nv.${mon.level}</span></div>
-            <div class="mv-sub"><span>PS ${mon.hp}/${mon.maxHp}</span><span>${hint}</span></div>
-          `;
-          btn.addEventListener("beforexrselect", (e) => e.preventDefault());
-          btn.onclick = () => onUseItemOnTarget(item, mon);
-          partyGrid.appendChild(btn);
+          partyGrid.appendChild(
+            buildBattlePartyCard(mon, {
+              accent: canUse ? "#22c55e" : "#64748b",
+              tagText: hint,
+              disabled: !canUse,
+              onClick: () => onUseItemOnTarget(item, mon),
+            })
+          );
         }
       }
       mainMenu.hidden = true;
@@ -268,19 +301,15 @@
       partyGrid.innerHTML = "";
       if (save && save.party) {
         for (const mon of save.party) {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "move-btn";
           const isCur = mon.uid === playerMon.uid;
-          btn.disabled = isCur || mon.hp <= 0;
-          btn.style.setProperty("--mv-col", isCur ? "#ffc93c" : mon.hp <= 0 ? "#ef4444" : "#22c55e");
-          btn.innerHTML = `
-            <div class="mv-top"><b>${mon.shiny ? "✨ " : ""}${mon.name}</b><span>Nv.${mon.level}</span></div>
-            <div class="mv-sub"><span>PS ${mon.hp}/${mon.maxHp}</span><span>${isCur ? "En combate" : mon.hp <= 0 ? "Debilitado" : "Sacar"}</span></div>
-          `;
-          btn.addEventListener("beforexrselect", (e) => e.preventDefault());
-          btn.onclick = () => onSwitchPokemon(mon);
-          partyGrid.appendChild(btn);
+          partyGrid.appendChild(
+            buildBattlePartyCard(mon, {
+              accent: isCur ? "#ffc93c" : mon.hp <= 0 ? "#ef4444" : "#22c55e",
+              tagText: isCur ? "Activo" : mon.hp <= 0 ? "K.O." : "Sacar",
+              disabled: isCur || mon.hp <= 0,
+              onClick: () => onSwitchPokemon(mon),
+            })
+          );
         }
       }
       mainMenu.hidden = true;
