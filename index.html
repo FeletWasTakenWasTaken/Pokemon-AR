@@ -330,10 +330,24 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 #arTopBar{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none;z-index:12}
 #arTopBar .tb-pill{background:var(--panel);pointer-events:auto;font-weight:700}
 #arUI.in-battle #arTopBar,#arUI.in-battle #arBar{display:none!important}
-#arUI #battleHud{top:calc(12px + env(safe-area-inset-top,0px));bottom:calc(275px + env(safe-area-inset-bottom,0px))}
+#arUI #battleHud{top:calc(12px + env(safe-area-inset-top,0px));bottom:var(--ar-hud-bottom,calc(275px + env(safe-area-inset-bottom,0px)));transition:bottom .18s ease-out}
 #arUI #menuModal{pointer-events:auto}
+.ui-ico{width:15px;height:15px;display:inline-block;vertical-align:-2px;margin-right:5px;fill:currentColor;flex:0 0 auto}
+#trainerBar button,#arBar button{display:inline-flex;align-items:center;justify-content:center}
+#mainMuteBtn .ui-ico,#arMuteBtn .ui-ico{margin-right:0}
 </style></head>
-<body><svg width="1" height="1" style="position:fixed;left:-99px;top:-99px;pointer-events:none" aria-hidden="true"><filter id="tint" color-interpolation-filters="sRGB"><feColorMatrix id="tintM" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></svg><div id="app">
+<body><svg width="0" height="0" style="position:fixed;left:-99px;top:-99px;pointer-events:none" aria-hidden="true">
+ <filter id="tint" color-interpolation-filters="sRGB"><feColorMatrix id="tintM" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter>
+ <defs>
+  <symbol id="ico-grass" viewBox="0 0 24 24"><path d="M5 21C4 16 2.5 11.5 1 8.5c3.2 1.8 5.2 4.6 6.2 7.8.4-5.2 1.8-10.2 4.8-14.3.7 4.4.8 9.2.2 13.6 1.5-3.9 4-7.4 7.8-9.6-1.5 4.2-2.6 9.1-3 15H5z"/></symbol>
+  <symbol id="ico-pokeball" viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 1 9.95 9H16.9a5 5 0 0 0-9.8 0H2.05A10 10 0 0 1 12 2zm0 20a10 10 0 0 1-9.95-9H7.1a5 5 0 0 0 9.8 0h5.05A10 10 0 0 1 12 22zm0-6.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/></symbol>
+  <symbol id="ico-bag" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0h2a4 4 0 0 1 4 4v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a4 4 0 0 1 4-4h2zm2 0h2a1 1 0 0 0-2 0zM7 11v2h10v-2H7zm3 4v2h4v-2h-4z"/></symbol>
+  <symbol id="ico-shop" viewBox="0 0 24 24"><path d="M3 4h18l1.5 5.5a2.8 2.8 0 0 1-2.7 3.5h-.3V20a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-7h-.3a2.8 2.8 0 0 1-2.7-3.5L3 4zm4 9v6h4v-4h2v4h4v-6H7z"/></symbol>
+  <symbol id="ico-pokedex" viewBox="0 0 24 24"><path d="M5 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm3 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm5 1v2h4V7h-4zm-6 5v6h10v-6H7z"/></symbol>
+  <symbol id="ico-sound-on" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3zm12.5 3a3.5 3.5 0 0 0-1.8-3.05v6.1A3.5 3.5 0 0 0 15.5 12zm-1.8-7.5v2.06A6 6 0 0 1 18 12a6 6 0 0 1-4.3 5.44v2.06A8 8 0 0 0 20 12a8 8 0 0 0-6.3-7.5z"/></symbol>
+  <symbol id="ico-sound-off" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3zm13.5 3 2.8-2.8-1.4-1.4-2.8 2.8-2.8-2.8-1.4 1.4 2.8 2.8-2.8 2.8 1.4 1.4 2.8-2.8 2.8 2.8 1.4-1.4-2.8-2.8z"/></symbol>
+ </defs>
+</svg><div id="app">
 <div id="stage">
  <div id="scene"></div>
  <video id="cam" playsinline muted autoplay></video>
@@ -397,12 +411,12 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
   <span class="tb-lead" id="tbLead">—</span>
   <span class="tb-pill" id="tbMoney">1.500 ₽</span>
   <span class="tb-pill" id="tbBalls">● 10</span>
-  <button id="wildBtn" class="on">🔍 Buscar salvaje</button>
-  <button id="mainPartyBtn">🐾 Pokémon</button>
-  <button id="mainBagBtn">🎒 Mochila</button>
-  <button id="mainShopBtn">🏪 Tienda</button>
-  <button id="mainDexBtn">📖 Pokédex</button>
-  <button id="mainMuteBtn" aria-label="Sonido">🔊</button>
+  <button id="wildBtn" class="on"><svg class="ui-ico"><use href="#ico-grass"/></svg>Wild</button>
+  <button id="mainPartyBtn"><svg class="ui-ico"><use href="#ico-pokeball"/></svg>Pokémon</button>
+  <button id="mainBagBtn"><svg class="ui-ico"><use href="#ico-bag"/></svg>Mochila</button>
+  <button id="mainShopBtn"><svg class="ui-ico"><use href="#ico-shop"/></svg>Tienda</button>
+  <button id="mainDexBtn"><svg class="ui-ico"><use href="#ico-pokedex"/></svg>Pokédex</button>
+  <button id="mainMuteBtn" aria-label="Sonido"><svg class="ui-ico"><use href="#ico-sound-on"/></svg></button>
   <button id="myStarterBtn">Mi inicial</button>
   <button id="newGameBtn">Nueva partida</button>
  </div>
@@ -418,7 +432,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
   <span class="tb-pill" id="arBalls">● 10</span>
  </div>
  <div id="arTip">Apuntá al piso y mové el celular despacio.</div>
- <div id="arBottom"><div id="arBar"><button id="arWild" class="on">🔍 Salvaje</button><button id="arPartyBtn">🐾 Pokémon</button><button id="arBagBtn">🎒 Mochila</button><button id="arShopBtn">🏪 Tienda</button><button id="arDexBtn">📖 Pokédex</button><button id="arMuteBtn" aria-label="Sonido">🔊</button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div></div>
+ <div id="arBottom"><div id="arBar"><button id="arWild" class="on"><svg class="ui-ico"><use href="#ico-grass"/></svg>Wild</button><button id="arPartyBtn"><svg class="ui-ico"><use href="#ico-pokeball"/></svg>Pokémon</button><button id="arBagBtn"><svg class="ui-ico"><use href="#ico-bag"/></svg>Mochila</button><button id="arShopBtn"><svg class="ui-ico"><use href="#ico-shop"/></svg>Tienda</button><button id="arDexBtn"><svg class="ui-ico"><use href="#ico-pokedex"/></svg>Pokédex</button><button id="arMuteBtn" aria-label="Sonido"><svg class="ui-ico"><use href="#ico-sound-on"/></svg></button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div></div>
 </div>
 <div id="setupModal" role="dialog" aria-modal="true" aria-label="Configurar nueva partida">
  <div class="setup-box">
@@ -462,7 +476,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=5"></script>
 <script src="src/ui/battle-ui.js?v=14"></script>
-<script src="src/ui/onboarding.js?v=13"></script>
+<script src="src/ui/onboarding.js?v=14"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
 const img=$("img"), shadow=$("shadow"), spriteEl=$("sprite");
@@ -1286,12 +1300,25 @@ function setPlaced(v){
  }
  updateArHud(true);
 }
+function syncBattleHudBottom(){
+ const arBot=$("arBottom");
+ if(!arBot||!arUI)return;
+ const h=arBot.getBoundingClientRect().height;
+ if(h>0)arUI.style.setProperty("--ar-hud-bottom",Math.ceil(h+22)+"px");
+}
+if(typeof ResizeObserver!=="undefined"){
+ const ro=new ResizeObserver(syncBattleHudBottom);
+ ro.observe($("arBottom"));
+ ro.observe($("battlePanel"));
+}
+window.addEventListener("resize",syncBattleHudBottom);
 function moveBattleDomToAR(inAR){
  const hud=$("battleHud"), panel=$("battlePanel"), mModal=$("menuModal");
  if(inAR){
   arUI.appendChild(hud);
   arUI.appendChild(mModal);
   $("arBottom").insertBefore(panel,$("arBar"));
+  requestAnimationFrame(syncBattleHudBottom);
  }else{
   stageEl.appendChild(hud);
   document.body.appendChild(mModal);

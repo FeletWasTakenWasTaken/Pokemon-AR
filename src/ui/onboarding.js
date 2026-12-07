@@ -890,9 +890,9 @@
       if (!global.BattleSFX) return;
       const next = !global.BattleSFX.isMuted();
       global.BattleSFX.setMuted(next);
-      const txt = next ? "🔇" : "🔊";
-      if (mainMuteBtn) mainMuteBtn.textContent = txt;
-      if (arMuteBtn) arMuteBtn.textContent = txt;
+      const ico = `<svg class="ui-ico"><use href="#${next ? "ico-sound-off" : "ico-sound-on"}"/></svg>`;
+      if (mainMuteBtn) mainMuteBtn.innerHTML = ico;
+      if (arMuteBtn) arMuteBtn.innerHTML = ico;
     }
 
     if (closeMenuModalBtn) closeMenuModalBtn.onclick = closeMenuModal;
