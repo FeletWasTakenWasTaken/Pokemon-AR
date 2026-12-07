@@ -55,6 +55,7 @@
       shiny,
       gender,
       status: null,
+      friendship: 70,
       catchRate: dbEntry.catchRate || 190,
       heightMeters: dbEntry.heightMeters || 0.7,
       weightKg: dbEntry.weightKg || 15,
@@ -242,6 +243,26 @@
     return true;
   }
 
+  function addFriendship(uid, delta) {
+    const save = loadSave();
+    if (!save || !save.party) return 70;
+    const mon = save.party.find((p) => p.uid === uid) || save.party[0];
+    if (!mon) return 70;
+    if (typeof mon.friendship !== "number") mon.friendship = 70;
+    mon.friendship = Math.max(0, Math.min(255, mon.friendship + Math.round(delta || 0)));
+    writeSave(save);
+    return mon.friendship;
+  }
+
+  function addBagItem(itemId, qty = 1) {
+    const save = loadSave();
+    if (!save || !itemId) return 0;
+    if (!save.bag) save.bag = {};
+    save.bag[itemId] = (save.bag[itemId] || 0) + qty;
+    writeSave(save);
+    return save.bag[itemId];
+  }
+
   global.GameState = {
     SAVE_KEY,
     loadSave,
@@ -251,6 +272,8 @@
     rollWildPokemon,
     addCaughtPokemon,
     depositToBox,
+    addFriendship,
+    addBagItem,
     healParty,
     addMoney,
     buyItem,
