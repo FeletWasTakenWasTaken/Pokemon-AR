@@ -252,14 +252,14 @@
       if (arBalls) arBalls.innerHTML = ballsHtml;
     }
 
-    async function triggerWildEncounter() {
+    async function triggerWildEncounter(opts = {}) {
       const wild = await global.GameState.rollWildPokemon();
       if (!wild) {
         openOnboarding();
         return;
       }
       if (hooks.startWildBattle) {
-        await hooks.startWildBattle(wild);
+        await hooks.startWildBattle(wild, opts);
         return;
       }
       const shinyTxt = wild.shiny ? "✨ ¡SHINY! " : "";
@@ -907,8 +907,8 @@
     if (arDexBtn) arDexBtn.onclick = openPokedexModal;
     if (arMuteBtn) arMuteBtn.onclick = toggleMute;
 
-    wildBtn.onclick = triggerWildEncounter;
-    if (arWildBtn) arWildBtn.onclick = triggerWildEncounter;
+    wildBtn.onclick = () => triggerWildEncounter({ fromAR: false });
+    if (arWildBtn) arWildBtn.onclick = () => triggerWildEncounter({ fromAR: true });
 
     if (myStarterBtn) {
       myStarterBtn.onclick = async () => {

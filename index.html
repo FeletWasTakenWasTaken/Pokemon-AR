@@ -329,7 +329,10 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 #arUI #battlePanel{margin:0}
 #arTopBar{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none;z-index:12}
 #arTopBar .tb-pill{background:var(--panel);pointer-events:auto;font-weight:700}
-#arUI.in-battle #arTopBar,#arUI.in-battle #arBar{display:none!important}
+#arBushHud{position:absolute;left:50%;top:calc(56px + env(safe-area-inset-top,0px));transform:translateX(-50%);padding:8px 14px;border-radius:999px;background:rgba(13,18,24,.88);border:2px solid #22c55e;color:#eef1f6;font-size:11px;font-weight:700;text-align:center;white-space:nowrap;pointer-events:none;z-index:13;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+#arBushHud.ready{background:rgba(20,36,24,.94);border-color:#facc15;color:#fef08a}
+#arBushHud[hidden]{display:none!important}
+#arUI.in-battle #arTopBar,#arUI.in-battle #arBar,#arUI.in-battle #arBushHud{display:none!important}
 #arUI #battleHud{top:calc(12px + env(safe-area-inset-top,0px));bottom:var(--ar-hud-bottom,calc(275px + env(safe-area-inset-bottom,0px)));transition:bottom .18s ease-out}
 #arUI #menuModal{pointer-events:auto}
 .ui-ico{width:15px;height:15px;display:inline-block;vertical-align:-2px;margin-right:5px;fill:currentColor;flex:0 0 auto}
@@ -432,6 +435,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
   <span class="tb-pill" id="arMoney">1.500 ₽</span>
   <span class="tb-pill" id="arBalls">● 10</span>
  </div>
+ <div id="arBushHud" hidden></div>
  <div id="arTip">Apuntá al piso y mové el celular despacio.</div>
  <div id="arBottom"><div id="arBar"><button id="arWild" class="on"><svg class="ui-ico"><use href="#ico-grass"/></svg>Wild</button><button id="arPartyBtn"><svg class="ui-ico"><use href="#ico-pokeball"/></svg>Pokémon</button><button id="arBagBtn"><svg class="ui-ico"><use href="#ico-bag"/></svg>Mochila</button><button id="arShopBtn"><svg class="ui-ico"><use href="#ico-shop"/></svg>Tienda</button><button id="arDexBtn"><svg class="ui-ico"><use href="#ico-pokedex"/></svg>Pokédex</button><button id="arMuteBtn" aria-label="Sonido"><svg class="ui-ico"><use href="#ico-sound-on"/></svg></button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div></div>
 </div>
@@ -473,11 +477,12 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/ai.js"></script>
 <script src="src/battle/engine.js?v=6"></script>
 <script src="src/battle/vfx.js?v=11"></script>
+<script src="src/ar/wild-bush.js?v=1"></script>
 <script src="src/game/items.js?v=6"></script>
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=5"></script>
 <script src="src/ui/battle-ui.js?v=14"></script>
-<script src="src/ui/onboarding.js?v=15"></script>
+<script src="src/ui/onboarding.js?v=16"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
 const img=$("img"), shadow=$("shadow"), spriteEl=$("sprite");
@@ -598,7 +603,7 @@ function stopSampling(){clearInterval(sampTimer);sampTimer=null;lastRGB=null;tin
 /* ---- AR de piso: WebXR (hit-test + light-estimation + escala métrica real) con three.js ---- */
 const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip");
 let R,sc3,cam3,reticle,grp,spr,shd,allyGrp,allySpr,allyShd,allyTex=null,allyFr=[],allyFi=0,allyFt=0,dustGrp,dustTex=null,dustList=[],tex=null,lc,lcQ=null,ses=null,hit=null,probe=null,glBind=null,camRT=null,camSc=null,camCam=null,camThreeTex=null,camBuf=new Uint8Array(64),groundRGB=[.5,.5,.5],camSampleBad=false,lightMode="none",lastCamSampleAt=0,lastCamOkAt=0,placed=false,fr=[],fi=0,ft=0;
-let battleActive=false, battleUI=null, battleVFX=null, onboardingUI=null, lastViewerPos=null;
+let battleActive=false, battleUI=null, battleVFX=null, wildBush=null, onboardingUI=null, lastViewerPos=null, lastViewerFwd=null;
 let allyCurrent={name:"",id:"",src:"",cors:true,heightMeters:0.7,weightKg:15,floatHint:"auto"};
 const sheetCache=new Map(); // Cache GPU de sheets decodificados (front/back) para cambio instantáneo
 const wildSheets={front:null,back:null,side:"front"};
@@ -1110,7 +1115,11 @@ function onFrame(t,frame){
  if(frame){
   const rs=R.xr.getReferenceSpace();
   const vp=frame.getViewerPose(rs);
-  if(vp)lastViewerPos=vp.transform.position;
+  if(vp){
+   lastViewerPos=vp.transform.position;
+   const o=vp.transform.orientation;
+   lastViewerFwd=new THREE.Vector3(0,0,-1).applyQuaternion(new THREE.Quaternion(o.x,o.y,o.z,o.w));
+  }
   if(hit&&!placed){
    const hr=frame.getHitTestResults(hit), p=hr.length&&hr[0].getPose(rs);
    if(p&&p.transform.matrix[5]>.8){
@@ -1281,6 +1290,22 @@ function onFrame(t,frame){
    const vpNow=frame&&frame.getViewerPose(rs);
    updateDust(dt,vpNow?vpNow.transform.position:null);
   }
+  if(wildBush){
+   const bHud=$("arBushHud");
+   const xrCam=R.xr.getCamera(cam3);
+   const bInfo=wildBush.update(dt,lastViewerPos,lastViewerFwd,lc,xrCam);
+   if(bHud){
+    if(bInfo.active&&!battleActive){
+     bHud.hidden=false;
+     bHud.classList.toggle("ready",bInfo.inRange);
+     bHud.textContent=bInfo.inRange
+      ? `🌿 ¡Estás cerca (${bInfo.dist.toFixed(1)} m)! Tocá el arbusto`
+      : `🌿 ${bInfo.arrow} ¡Algo se mueve! (${bInfo.dist.toFixed(1)} m) · Acercate`;
+    }else{
+     bHud.hidden=true;
+    }
+   }
+  }
  }
  onFrame.p=t;R.render(sc3,cam3);
 }
@@ -1293,6 +1318,8 @@ function setPlaced(v){
   reticle.children[0].visible=true;
   reticle.children[0].material.opacity=.85;
   resetTerrainEst();clearDust();dropAnim.active=false;
+  if(wildBush)wildBush.clear();
+  const bHud=$("arBushHud"); if(bHud)bHud.hidden=true;
  }else{
   reticle.children[0].visible=true;
   reticle.children[0].material.opacity=.85;
@@ -1333,12 +1360,23 @@ async function startAR(){
  try{
   ses=await navigator.xr.requestSession("immersive-ar",{requiredFeatures:["hit-test"],optionalFeatures:["dom-overlay","light-estimation","camera-access"],domOverlay:{root:arUI}});
  }catch(e){say("No se pudo iniciar el AR: "+(e.message||e.name));return}
- ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;lightMode="none";moveBattleDomToAR(false);arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
+ ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;lightMode="none";if(wildBush)wildBush.clear();const bHud=$("arBushHud");if(bHud)bHud.hidden=true;moveBattleDomToAR(false);arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
  ses.addEventListener("select",()=>{
   if(!placed&&tex&&reticle.visible){
    const anchor=new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
    positionBattleArena(anchor);
    setPlaced(true);
+   return;
+  }
+  if(placed&&!battleActive&&wildBush&&wildBush.isActive()){
+   const res=wildBush.tryTap({isXRSelect:true});
+   if(res.tooFar){
+    arMsg(`Estás muy lejos (${res.dist.toFixed(1)} m). ¡Acercate físicamente al arbusto!`);
+   }else if(res.triggered&&res.wildMon){
+    const bHud=$("arBushHud"); if(bHud)bHud.hidden=true;
+    if(window.BattleSFX)window.BattleSFX.buff();
+    battleUI.startBattle(res.wildMon,"wild");
+   }
   }
  });
  R.xr.setReferenceSpaceType("local");await R.xr.setSession(ses);
@@ -1452,8 +1490,11 @@ async function init(){
   wildImg:img,
   allyImg
  });
+ wildBush=ARWildBush.createWildBushController({ getScene:()=>sc3 });
  battleUI=BattleUI.initBattleUI({
   onStart: async (playerMon, wildMon) => {
+   if(wildBush)wildBush.clear();
+   const bHud=$("arBushHud"); if(bHud)bHud.hidden=true;
    battleActive=true;
    stageEl.classList.add("in-battle");
    arUI.classList.add("in-battle");
@@ -1625,7 +1666,30 @@ async function init(){
    if(opts.banner)tell(opts.banner);
    return ok;
   },
-  startWildBattle: async (wild) => {
+  startWildBattle: async (wild, opts={}) => {
+   // Exclusivo modo AR: si apretás Wild en AR, primero exigimos que tu Pokémon esté colocado en el piso
+   // y luego aparece un arbusto a 2-3 m con la silueta del Pokémon adentro para acercarte y tocarlo.
+   if(ses||opts.fromAR){
+    if(!ses){
+     await battleUI.startBattle(wild, "wild");
+     return;
+    }
+    if(!placed||!lastViewerPos){
+     arMsg("Primero colocá tu Pokémon en el piso para detectar el suelo.");
+     return;
+    }
+    const spr=await findSprite(wild.id, Boolean(wild.shiny));
+    const ok=await wildBush.spawn({
+     mon: wild,
+     spriteSrc: spr ? spr.src : `Sprites/${wild.id}.gif`,
+     floorY: grp.position.y,
+     playerPos: lastViewerPos,
+    });
+    if(ok){
+     arMsg("🌿 ¡Un arbusto se mueve cerca! Acercate físicamente y tocalo.");
+    }
+    return;
+   }
    await battleUI.startBattle(wild, "wild");
   }
  });
