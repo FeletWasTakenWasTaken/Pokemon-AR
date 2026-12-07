@@ -95,6 +95,7 @@
     x.fillStyle = g;
     x.fillRect(0, 0, 64, 64);
     const t = new THREE.CanvasTexture(c);
+    t.magFilter = t.minFilter = THREE.LinearFilter;
     t.generateMipmaps = false;
     return t;
   }
@@ -116,6 +117,7 @@
     x.closePath();
     x.fill();
     const t = new THREE.CanvasTexture(c);
+    t.magFilter = t.minFilter = THREE.LinearFilter;
     t.generateMipmaps = false;
     return t;
   }
@@ -366,6 +368,7 @@
         };
         rockTex = mkPxTex(makeRockCanvas());
         slashTex = new THREE.CanvasTexture(makeSlashCanvas());
+        slashTex.magFilter = slashTex.minFilter = THREE.LinearFilter;
         slashTex.generateMipmaps = false;
         fangTopTex = mkPxTex(makeFangCanvas(true));
         fangBotTex = mkPxTex(makeFangCanvas(false));

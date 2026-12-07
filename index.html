@@ -476,7 +476,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/type-chart.js"></script>
 <script src="src/battle/ai.js"></script>
 <script src="src/battle/engine.js?v=6"></script>
-<script src="src/battle/vfx.js?v=11"></script>
+<script src="src/battle/vfx.js?v=12"></script>
 <script src="src/ar/wild-bush.js?v=2"></script>
 <script src="src/game/items.js?v=6"></script>
 <script src="src/game/regions.js"></script>
@@ -614,6 +614,8 @@ const BATTLE_DIST_M=2.0; // Distancia real en metros entre tu Pokémon y el Pok�
 const dropAnim={active:false,phase:"idle",t:0,y:0,vy:0,startY:0,squashT:0,squashAmt:0,landed:false};
 const allyDropAnim={active:false,phase:"idle",t:0,y:0,vy:0,startY:0,squashT:0,squashAmt:0};
 const allyMoveAnim={active:false,from:null,to:null,t:0,dur:1.0,hops:4};
+const followMoveAnim={active:false,from:null,to:null,t:0,dur:1.0,hops:4};
+let lastFloorHitPos=null, tapRingMesh=null, tapRingT=0;
 let pendingBushPos=null;
 const gridFade={active:false,t:0,dur:1.0};
 let arScaleMul=1; // 1.0 = escala 1:1 real según altura de pokemondb.net
@@ -1122,14 +1124,17 @@ function onFrame(t,frame){
    const o=vp.transform.orientation;
    lastViewerFwd=new THREE.Vector3(0,0,-1).applyQuaternion(new THREE.Quaternion(o.x,o.y,o.z,o.w));
   }
-  if(hit&&!placed){
+  if(hit){
    const hr=frame.getHitTestResults(hit), p=hr.length&&hr[0].getPose(rs);
    if(p&&p.transform.matrix[5]>.8){
-    reticle.matrix.fromArray(p.transform.matrix);reticle.visible=true;
-    updateTerrainEstimation(p,vp);
-    const hTxt=(current.heightMeters||PokemonDB.DEFAULT_HEIGHT_M).toFixed(2);
-    arTip.textContent=battleActive?`Tocá el piso para iniciar el combate (2 m de distancia)`:`Tocá para colocar a ${current.name} (${hTxt} m reales)`;
-   }else{
+    lastFloorHitPos=new THREE.Vector3(p.transform.position.x,p.transform.position.y,p.transform.position.z);
+    if(!placed){
+     reticle.matrix.fromArray(p.transform.matrix);reticle.visible=true;
+     updateTerrainEstimation(p,vp);
+     const hTxt=(current.heightMeters||PokemonDB.DEFAULT_HEIGHT_M).toFixed(2);
+     arTip.textContent=battleActive?`Tocá el piso para iniciar el combate (2 m de distancia)`:`Tocá para colocar a ${current.name} (${hTxt} m reales)`;
+    }
+   }else if(!placed){
     reticle.visible=false;
     arTip.textContent="Apuntá al piso y mové el celular despacio para detectar una superficie horizontal.";
    }
@@ -1216,6 +1221,32 @@ function onFrame(t,frame){
     sxMul=1+k; syMul=1-k;
     if(u>=1){dropAnim.active=false;dropAnim.phase="idle"}
    }
+  }
+  if(!battleActive&&followMoveAnim.active&&followMoveAnim.from&&followMoveAnim.to){
+   followMoveAnim.t+=dt;
+   const fu=Math.min(1,followMoveAnim.t/followMoveAnim.dur);
+   const fEase=fu<.5?2*fu*fu:1-Math.pow(-2*fu+2,2)/2;
+   grp.position.lerpVectors(followMoveAnim.from,followMoveAnim.to,fEase);
+   if(flt){
+    extraY+=Math.sin(fu*Math.PI)*.20;
+   }else{
+    const hopArc=Math.abs(Math.sin(fu*Math.PI*followMoveAnim.hops));
+    extraY+=hopArc*.22;
+    sxMul*=1-hopArc*.08;
+    syMul*=1+hopArc*.09;
+   }
+   if(fu>=1){
+    followMoveAnim.active=false;
+    grp.position.copy(followMoveAnim.to);
+   }
+  }
+  if(tapRingMesh&&tapRingT>0){
+   tapRingT=Math.max(0,tapRingT-dt);
+   const ru=1-tapRingT/.48;
+   const rsc=.4+ru*1.3;
+   tapRingMesh.scale.set(rsc,1,rsc);
+   tapRingMesh.material.opacity=(1-ru)*.85;
+   tapRingMesh.visible=tapRingT>0;
   }
   const vfxOut=battleVFX?battleVFX.update3D(dt,lastViewerPos,grp,allyGrp,spr,allySpr):{wildJumpOffset:[0,0,0],allyJumpOffset:[0,0,0],wildJumpRotZ:0,allyJumpRotZ:0,wildSubOffset:[0,0,0],allySubOffset:[0,0,0],wildClipY:0,allyClipY:0,allyRecallScale:1,allyRecallFlash:0,wildCaptureScale:1,wildCaptureFlash:0,allyEvoLiftY:0,allyEvoFlash:0};
   const [wJx,wJy,wJz]=vfxOut.wildJumpOffset, [aJx,aJy,aJz]=vfxOut.allyJumpOffset;
@@ -1390,15 +1421,51 @@ async function startAR(){
    setPlaced(true);
    return;
   }
-  if(placed&&!battleActive&&wildBush&&wildBush.isActive()){
-   const res=wildBush.tryTap({isXRSelect:true});
-   if(res.tooFar){
-    arMsg(`Estás muy lejos (${res.dist.toFixed(1)} m). Acercate un poco y tocá el arbusto.`);
-   }else if(res.triggered&&res.wildMon){
-    const bHud=$("arBushHud"); if(bHud)bHud.hidden=true;
-    pendingBushPos=res.bushPos?res.bushPos.clone():null;
-    if(window.BattleSFX)window.BattleSFX.buff();
-    battleUI.startBattle(res.wildMon,"wild");
+  if(placed&&!battleActive){
+   if(wildBush&&wildBush.isActive()){
+    const res=wildBush.tryTap({isXRSelect:true});
+    if(res.handled){
+     if(res.tooFar){
+      arMsg(`Estás muy lejos (${res.dist.toFixed(1)} m). Acercate un poco y tocá el arbusto.`);
+     }else if(res.triggered&&res.wildMon){
+      const bHud=$("arBushHud"); if(bHud)bHud.hidden=true;
+      pendingBushPos=res.bushPos?res.bushPos.clone():null;
+      if(window.BattleSFX)window.BattleSFX.buff();
+      battleUI.startBattle(res.wildMon,"wild");
+     }
+     return;
+    }
+   }
+   // Seguimiento AR: si tocás el piso fuera de combate, tu Pokémon camina (saltitos) o vuela hasta ahí
+   let dest=null;
+   if(lastFloorHitPos){
+    dest=new THREE.Vector3(lastFloorHitPos.x, grp.position.y, lastFloorHitPos.z);
+   }else if(lastViewerPos&&lastViewerFwd&&lastViewerFwd.y<-0.08){
+    const tPlane=(grp.position.y-lastViewerPos.y)/lastViewerFwd.y;
+    if(tPlane>0.3&&tPlane<6.0){
+     dest=new THREE.Vector3(lastViewerPos.x+lastViewerFwd.x*tPlane, grp.position.y, lastViewerPos.z+lastViewerFwd.z*tPlane);
+    }
+   }
+   if(dest){
+    const stepDist=grp.position.distanceTo(dest);
+    if(stepDist>0.22&&stepDist<7.0){
+     followMoveAnim.from=grp.position.clone();
+     followMoveAnim.to=dest.clone();
+     followMoveAnim.t=0;
+     followMoveAnim.dur=Math.max(.60,Math.min(1.5,stepDist*.46));
+     followMoveAnim.hops=Math.max(2,Math.round(stepDist*2.4));
+     followMoveAnim.active=true;
+     if(!tapRingMesh&&sc3){
+      tapRingMesh=new THREE.Mesh(flat(new THREE.RingGeometry(.10,.15,32)),new THREE.MeshBasicMaterial({color:0xffc93c,transparent:true,depthWrite:false,opacity:.85}));
+      tapRingMesh.renderOrder=2;
+      sc3.add(tapRingMesh);
+     }
+     if(tapRingMesh){
+      tapRingMesh.position.set(dest.x,dest.y+.006,dest.z);
+      tapRingMesh.visible=true;
+      tapRingT=.48;
+     }
+    }
    }
   }
  });
