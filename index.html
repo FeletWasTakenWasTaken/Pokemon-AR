@@ -332,7 +332,9 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 #arBushHud{position:absolute;left:50%;top:calc(56px + env(safe-area-inset-top,0px));transform:translateX(-50%);padding:8px 14px;border-radius:999px;background:rgba(13,18,24,.88);border:2px solid #22c55e;color:#eef1f6;font-size:11px;font-weight:700;text-align:center;white-space:nowrap;pointer-events:none;z-index:13;box-shadow:0 4px 14px rgba(0,0,0,.45)}
 #arBushHud.ready{background:rgba(20,36,24,.94);border-color:#facc15;color:#fef08a}
 #arBushHud[hidden]{display:none!important}
-#arUI.in-battle #arTopBar,#arUI.in-battle #arBar,#arUI.in-battle #arBushHud,#arUI.in-battle #arPetMenu{display:none!important}
+#arUI.in-battle #arTopBar,#arUI.in-battle #arBar,#arUI.in-battle #arBushHud,#arUI.in-battle #arPetMenu,#arUI.in-battle #arHandHud{display:none!important}
+#arHandHud{position:absolute;left:50%;top:calc(98px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(13,18,28,.92);border:2px solid #f43f5e;color:#fff;font-size:10px;font-weight:700;pointer-events:auto;z-index:14;max-width:92vw;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+#arHandHud[hidden]{display:none!important}
 #arPetMenu{background:rgba(13,18,26,.92);border:1px solid rgba(56,189,248,.45);border-radius:14px;padding:9px 10px;pointer-events:auto;box-shadow:0 6px 18px rgba(0,0,0,.5)}
 #arPetMenu[hidden]{display:none!important}
 .pet-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;margin-bottom:7px;color:var(--ink)}
@@ -445,6 +447,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
   <button id="arSettingsBtn" aria-label="Configuración" title="Configuración"><svg class="ui-ico"><use href="#ico-gear"/></svg></button>
  </div>
  <div id="arBushHud" hidden></div>
+ <div id="arHandHud" hidden></div>
  <div id="arTip">Apuntá al piso y mové el celular despacio.</div>
  <div id="arBottom"><div id="arPetMenu" hidden></div><div id="arBar"><button id="arWild" class="on"><svg class="ui-ico"><use href="#ico-grass"/></svg>Wild</button><button id="arPartyBtn"><svg class="ui-ico"><use href="#ico-pokeball"/></svg>Pokémon</button><button id="arBagBtn"><svg class="ui-ico"><use href="#ico-bag"/></svg>Mochila</button><button id="arShopBtn"><svg class="ui-ico"><use href="#ico-shop"/></svg>Tienda</button><button id="arDexBtn"><svg class="ui-ico"><use href="#ico-pokedex"/></svg>Pokédex</button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div></div>
 </div>
@@ -487,7 +490,8 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/engine.js?v=7"></script>
 <script src="src/battle/vfx.js?v=12"></script>
 <script src="src/ar/wild-bush.js?v=2"></script>
-<script src="src/ar/companion.js?v=2"></script>
+<script src="src/ar/companion.js?v=3"></script>
+<script src="src/ar/hand-pet.js?v=1"></script>
 <script src="src/game/items.js?v=6"></script>
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=6"></script>
@@ -642,7 +646,7 @@ function stopSampling(){clearInterval(sampTimer);sampTimer=null;lastRGB=null;tin
 /* ---- AR de piso: WebXR (hit-test + light-estimation + escala métrica real) con three.js ---- */
 const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip");
 let R,sc3,cam3,reticle,grp,spr,shd,shdProj,allyGrp,allySpr,allyShd,allyShdProj,allyTex=null,allyFr=[],allyFi=0,allyFt=0,dustGrp,dustTex=null,dustList=[],tex=null,lc,lcQ=null,ses=null,hit=null,probe=null,glBind=null,camRT=null,camSc=null,camCam=null,camThreeTex=null,camBuf=new Uint8Array(64),groundRGB=[.5,.5,.5],camBacklight=0,camRimRGB=[1,.96,.88],arLightDir={x:0,y:1,z:0,valid:false},camSampleBad=false,lightMode="none",lastCamSampleAt=0,lastCamOkAt=0,placed=false,fr=[],fi=0,ft=0;
-let battleActive=false, battleUI=null, battleVFX=null, wildBush=null, arCompanion=null, onboardingUI=null, lastViewerPos=null, lastViewerFwd=null;
+let battleActive=false, battleUI=null, battleVFX=null, wildBush=null, arCompanion=null, handPet=null, onboardingUI=null, lastViewerPos=null, lastViewerFwd=null;
 let allyCurrent={name:"",id:"",src:"",cors:true,heightMeters:0.7,weightKg:15,floatHint:"auto"};
 const sheetCache=new Map(); // Cache GPU de sheets decodificados (front/back) para cambio instantáneo
 const wildSheets={front:null,back:null,side:"front"};
@@ -1362,6 +1366,10 @@ function onFrame(t,frame){
   }
   const compOut=arCompanion?arCompanion.update(dt,lastViewerPos,R.xr.getCamera(cam3),battleActive):{happyHopY:0};
   if(!battleActive&&compOut.happyHopY)extraY+=compOut.happyHopY;
+  if(!battleActive&&handPet&&handPet.isActive()&&camThreeTex&&camSc&&camCam&&lastViewerPos){
+   const dMon=Math.hypot(grp.position.x-lastViewerPos.x,grp.position.z-lastViewerPos.z);
+   handPet.update(R,camThreeTex,camSc,camCam,arCompanion?arCompanion.getLastProj():null,dMon);
+  }
   if(!battleActive&&followMoveAnim.active&&followMoveAnim.from&&followMoveAnim.to){
    followMoveAnim.t+=dt;
    const fu=Math.min(1,followMoveAnim.t/followMoveAnim.dur);
@@ -1578,6 +1586,7 @@ function setPlaced(v){
   resetTerrainEst();clearDust();dropAnim.active=false;
   if(wildBush)wildBush.clear();
   if(arCompanion)arCompanion.clear();
+  if(handPet)handPet.stop();
   const bHud=$("arBushHud"); if(bHud)bHud.hidden=true;
  }else{
   reticle.children[0].visible=true;
@@ -1619,7 +1628,7 @@ async function startAR(){
  try{
   ses=await navigator.xr.requestSession("immersive-ar",{requiredFeatures:["hit-test"],optionalFeatures:["dom-overlay","light-estimation","camera-access"],domOverlay:{root:arUI}});
  }catch(e){say("No se pudo iniciar el AR: "+(e.message||e.name));return}
- ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;lightMode="none";if(wildBush)wildBush.clear();if(arCompanion)arCompanion.clear();const bHud=$("arBushHud");if(bHud)bHud.hidden=true;moveBattleDomToAR(false);arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
+ ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;lightMode="none";if(wildBush)wildBush.clear();if(arCompanion)arCompanion.clear();if(handPet)handPet.stop();const bHud=$("arBushHud");if(bHud)bHud.hidden=true;moveBattleDomToAR(false);arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
  ses.addEventListener("select",()=>{
   if(!placed&&tex&&reticle.visible){
    const anchor=new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
@@ -1801,6 +1810,12 @@ async function init(){
   followMoveAnim.hops=Math.max(2,Math.round(d*2.4));
   followMoveAnim.active=true;
  };
+ handPet=window.ARHandPet?ARHandPet.createHandPetController({
+  hudEl:$("arHandHud"),
+  canAccessCamera:()=>Boolean(!camSampleBad&&camThreeTex&&camSc&&camCam),
+  onPetDetected:()=>{ if(arCompanion)arCompanion.petPokemon(); },
+  toast:(t)=>arMsg(t)
+ }):null;
  arCompanion=ARCompanion.createCompanionController({
   getScene:()=>sc3,
   getMonGrp:()=>grp,
@@ -1810,12 +1825,14 @@ async function init(){
   moveTo:startCompanionMove,
   menuEl:$("arPetMenu"),
   toast:(t)=>arMsg(t),
+  onStartHandPet:handPet?()=>handPet.toggle():null,
   onInventoryChanged:()=>{ if(onboardingUI)onboardingUI.refreshTrainerBar(); }
  });
  battleUI=BattleUI.initBattleUI({
   onStart: async (playerMon, wildMon) => {
    if(wildBush)wildBush.clear();
    if(arCompanion)arCompanion.closeMenu();
+   if(handPet)handPet.stop();
    const bHud=$("arBushHud"); if(bHud)bHud.hidden=true;
    battleActive=true;
    stageEl.classList.add("in-battle");

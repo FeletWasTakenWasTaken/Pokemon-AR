@@ -226,6 +226,7 @@
           <button type="button" id="petFollowBtn" class="${followContinuous ? "on" : ""}">🐾 Seguir: ${followContinuous ? "ON" : "OFF"}</button>
           <button type="button" id="petTalkBtn">💬 Hablar</button>
           <button type="button" id="petCaressBtn">✋ Acariciar</button>
+          ${env.onStartHandPet ? `<button type="button" id="petHandBtn">🤚 Mano IRL</button>` : ""}
           ${forager ? `<button type="button" id="petForageBtn" ${isSearching ? "disabled" : ""}>🔍 ${isSearching ? "Buscando…" : "Buscar"}</button>` : ""}
         </div>
       `;
@@ -260,6 +261,14 @@
         cBtn.onclick = () => {
           petPokemon();
           openMenu();
+        };
+      }
+
+      const hBtn = el.querySelector("#petHandBtn");
+      if (hBtn && env.onStartHandPet) {
+        hBtn.onclick = () => {
+          closeMenu();
+          env.onStartHandPet();
         };
       }
 
@@ -502,6 +511,7 @@
       update,
       clear,
       isMenuOpen: () => menuOpen,
+      getLastProj: () => lastProj,
       canForage,
       friendshipMood,
     };
