@@ -99,12 +99,12 @@
     const mainBagBtn = document.getElementById("mainBagBtn");
     const mainShopBtn = document.getElementById("mainShopBtn");
     const mainDexBtn = document.getElementById("mainDexBtn");
-    const mainMuteBtn = document.getElementById("mainMuteBtn");
+    const mainSettingsBtn = document.getElementById("mainSettingsBtn");
     const arPartyBtn = document.getElementById("arPartyBtn");
     const arBagBtn = document.getElementById("arBagBtn");
     const arShopBtn = document.getElementById("arShopBtn");
     const arDexBtn = document.getElementById("arDexBtn");
-    const arMuteBtn = document.getElementById("arMuteBtn");
+    const arSettingsBtn = document.getElementById("arSettingsBtn");
     const myStarterBtn = document.getElementById("myStarterBtn");
     const newGameBtn = document.getElementById("newGameBtn");
     const arWildBtn = document.getElementById("arWild");
@@ -886,13 +886,77 @@
       menuModal.classList.add("open");
     }
 
-    function toggleMute() {
-      if (!global.BattleSFX) return;
-      const next = !global.BattleSFX.isMuted();
-      global.BattleSFX.setMuted(next);
-      const ico = `<svg class="ui-ico"><use href="#${next ? "ico-sound-off" : "ico-sound-on"}"/></svg>`;
-      if (mainMuteBtn) mainMuteBtn.innerHTML = ico;
-      if (arMuteBtn) arMuteBtn.innerHTML = ico;
+    function openSettingsModal() {
+      const sfxPct = global.BattleSFX ? Math.round(global.BattleSFX.getSfxVolume() * 100) : 80;
+      const musPct = global.BattleSFX ? Math.round(global.BattleSFX.getMusicVolume() * 100) : 60;
+      const dynOn = hooks.getDynamicShadows ? hooks.getDynamicShadows() : true;
+
+      menuModalTitle.textContent = "Configuración";
+      menuModalBody.innerHTML = `
+        <div class="menu-item-card" style="justify-content:space-between">
+          <div class="menu-item-info">
+            <b>Sombras dinámicas</b>
+            <small>${dynOn ? "Silueta proyectada y difuminada según la luz" : "Óvalo clásico (ahorro de GPU)"}</small>
+          </div>
+          <div class="menu-actions">
+            <button type="button" id="toggleDynShdBtn" class="${dynOn ? "on" : ""}">${dynOn ? "Activadas" : "Desactivadas"}</button>
+          </div>
+        </div>
+        <div class="menu-item-card" style="flex-direction:column;align-items:stretch;gap:10px">
+          <div style="font-size:12px;font-weight:700">Audio</div>
+          <label style="margin:0">
+            Volumen SFX <b id="sfxVolLbl">${sfxPct}%</b>
+            <input id="sfxVolRange" type="range" min="0" max="100" step="5" value="${sfxPct}">
+          </label>
+          <label style="margin:0">
+            Volumen Música <b id="musVolLbl">${musPct}%</b>
+            <input id="musVolRange" type="range" min="0" max="100" step="5" value="${musPct}">
+          </label>
+          <small style="color:var(--mut);font-size:10px">El volumen de música quedará guardado para futuras pistas.</small>
+        </div>
+        <div class="menu-item-card" style="justify-content:space-between;margin-top:8px;border-color:rgba(239,68,68,.35)">
+          <div class="menu-item-info">
+            <b style="color:#fca5a5">Nueva partida</b>
+            <small>Reinicia tu aventura desde cero</small>
+          </div>
+          <div class="menu-actions">
+            <button type="button" id="settingsNewGameBtn" style="color:#fca5a5;border-color:rgba(239,68,68,.45)">Reiniciar</button>
+          </div>
+        </div>
+      `;
+
+      const shdBtn = document.getElementById("toggleDynShdBtn");
+      if (shdBtn) {
+        shdBtn.onclick = () => {
+          if (hooks.setDynamicShadows) hooks.setDynamicShadows(!dynOn);
+          openSettingsModal();
+        };
+      }
+      const sfxRange = document.getElementById("sfxVolRange");
+      const sfxLbl = document.getElementById("sfxVolLbl");
+      if (sfxRange) {
+        sfxRange.oninput = () => {
+          const val = Number(sfxRange.value);
+          if (sfxLbl) sfxLbl.textContent = val + "%";
+          if (global.BattleSFX) global.BattleSFX.setSfxVolume(val / 100);
+        };
+        sfxRange.onchange = () => {
+          if (global.BattleSFX && Number(sfxRange.value) > 0) global.BattleSFX.buff();
+        };
+      }
+      const musRange = document.getElementById("musVolRange");
+      const musLbl = document.getElementById("musVolLbl");
+      if (musRange) {
+        musRange.oninput = () => {
+          const val = Number(musRange.value);
+          if (musLbl) musLbl.textContent = val + "%";
+          if (global.BattleSFX) global.BattleSFX.setMusicVolume(val / 100);
+        };
+      }
+      const ngBtn = document.getElementById("settingsNewGameBtn");
+      if (ngBtn) ngBtn.onclick = openNewGameConfirmModal;
+
+      menuModal.classList.add("open");
     }
 
     if (closeMenuModalBtn) closeMenuModalBtn.onclick = closeMenuModal;
@@ -900,12 +964,12 @@
     if (mainShopBtn) mainShopBtn.onclick = openShopModal;
     if (mainPartyBtn) mainPartyBtn.onclick = openPartyModal;
     if (mainDexBtn) mainDexBtn.onclick = openPokedexModal;
-    if (mainMuteBtn) mainMuteBtn.onclick = toggleMute;
+    if (mainSettingsBtn) mainSettingsBtn.onclick = openSettingsModal;
     if (arBagBtn) arBagBtn.onclick = openBagModal;
     if (arShopBtn) arShopBtn.onclick = openShopModal;
     if (arPartyBtn) arPartyBtn.onclick = openPartyModal;
     if (arDexBtn) arDexBtn.onclick = openPokedexModal;
-    if (arMuteBtn) arMuteBtn.onclick = toggleMute;
+    if (arSettingsBtn) arSettingsBtn.onclick = openSettingsModal;
 
     wildBtn.onclick = () => triggerWildEncounter({ fromAR: false });
     if (arWildBtn) arWildBtn.onclick = () => triggerWildEncounter({ fromAR: true });

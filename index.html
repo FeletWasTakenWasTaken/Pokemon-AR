@@ -336,8 +336,12 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 #arUI #battleHud{top:calc(12px + env(safe-area-inset-top,0px));bottom:var(--ar-hud-bottom,calc(275px + env(safe-area-inset-bottom,0px)));transition:bottom .18s ease-out}
 #arUI #menuModal{pointer-events:auto}
 .ui-ico{width:15px;height:15px;display:inline-block;vertical-align:-2px;margin-right:5px;fill:currentColor;flex:0 0 auto}
-#trainerBar button,#arBar button{display:inline-flex;align-items:center;justify-content:center}
-#mainMuteBtn .ui-ico,#arMuteBtn .ui-ico{margin-right:0}
+#trainerBar button,#arBar button,#arTopBar button{display:inline-flex;align-items:center;justify-content:center}
+#mainSettingsBtn{margin-left:auto;padding:6px 10px!important}
+#mainSettingsBtn .ui-ico,#arSettingsBtn .ui-ico{margin-right:0}
+#arSettingsBtn{pointer-events:auto;min-height:34px;padding:6px 10px}
+.proj-shd-2d{position:absolute;left:0;top:0;transform-origin:50% 0%;transform:translate(-50%,0) scaleY(-0.34) skewX(-26deg);filter:brightness(0) blur(3px);opacity:.42;image-rendering:pixelated;pointer-events:none;z-index:0;display:none}
+.proj-shd-2d.on{display:block}
 </style></head>
 <body><svg width="0" height="0" style="position:fixed;left:-99px;top:-99px;pointer-events:none" aria-hidden="true">
  <filter id="tint" color-interpolation-filters="sRGB"><feColorMatrix id="tintM" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter>
@@ -349,13 +353,14 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
   <symbol id="ico-pokedex" viewBox="0 0 24 24"><path d="M5 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm3 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm5 1v2h4V7h-4zm-6 5v6h10v-6H7z"/></symbol>
   <symbol id="ico-sound-on" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3zm12.5 3a3.5 3.5 0 0 0-1.8-3.05v6.1A3.5 3.5 0 0 0 15.5 12zm-1.8-7.5v2.06A6 6 0 0 1 18 12a6 6 0 0 1-4.3 5.44v2.06A8 8 0 0 0 20 12a8 8 0 0 0-6.3-7.5z"/></symbol>
   <symbol id="ico-sound-off" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3zm13.5 3 2.8-2.8-1.4-1.4-2.8 2.8-2.8-2.8-1.4 1.4 2.8 2.8-2.8 2.8 1.4 1.4 2.8-2.8 2.8 2.8 1.4-1.4-2.8-2.8z"/></symbol>
+  <symbol id="ico-gear" viewBox="0 0 24 24"><path d="M19.4 13a7.9 7.9 0 0 0 .06-1 7.9 7.9 0 0 0-.06-1l2.1-1.6a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.6-.22l-2.48 1a7.4 7.4 0 0 0-1.72-1l-.38-2.64a.5.5 0 0 0-.5-.44h-4a.5.5 0 0 0-.5.44l-.38 2.64a7.4 7.4 0 0 0-1.72 1l-2.48-1a.5.5 0 0 0-.6.22l-2 3.46a.5.5 0 0 0 .12.64L4.6 11a7.9 7.9 0 0 0-.06 1 7.9 7.9 0 0 0 .06 1l-2.1 1.6a.5.5 0 0 0-.12.64l2 3.46a.5.5 0 0 0 .6.22l2.48-1a7.4 7.4 0 0 0 1.72 1l.38 2.64a.5.5 0 0 0 .5.44h4a.5.5 0 0 0 .5-.44l.38-2.64a7.4 7.4 0 0 0 1.72-1l2.48 1a.5.5 0 0 0 .6-.22l2-3.46a.5.5 0 0 0-.12-.64L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></symbol>
  </defs>
 </svg><div id="app">
 <div id="stage">
  <div id="scene"></div>
  <video id="cam" playsinline muted autoplay></video>
- <div id="ground"><div id="shadow"></div><div id="sprite"><img id="img" alt="Sprite de Pokémon"></div><img id="wildSub" class="sub-doll-2d" src="assets/ui/substitute-front.png?v=1" alt="Sustituto"></div>
- <div id="allyGround"><div id="allyShadow"></div><div id="allySprite"><img id="allyImg" alt="Tu Pokémon"></div><img id="allySub" class="sub-doll-2d" src="assets/ui/substitute-back.png?v=1" alt="Sustituto"></div>
+ <div id="ground"><div id="shadow"></div><img id="shadowImg" class="proj-shd-2d" alt=""><div id="sprite"><img id="img" alt="Sprite de Pokémon"></div><img id="wildSub" class="sub-doll-2d" src="assets/ui/substitute-front.png?v=1" alt="Sustituto"></div>
+ <div id="allyGround"><div id="allyShadow"></div><img id="allyShadowImg" class="proj-shd-2d" alt=""><div id="allySprite"><img id="allyImg" alt="Tu Pokémon"></div><img id="allySub" class="sub-doll-2d" src="assets/ui/substitute-back.png?v=1" alt="Sustituto"></div>
  <div id="battleHud" hidden>
   <div class="g5-plate foe">
    <img class="g5-bg" src="assets/ui/hp-foe.png?v=3" alt="">
@@ -419,25 +424,23 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
   <button id="mainBagBtn"><svg class="ui-ico"><use href="#ico-bag"/></svg>Mochila</button>
   <button id="mainShopBtn"><svg class="ui-ico"><use href="#ico-shop"/></svg>Tienda</button>
   <button id="mainDexBtn"><svg class="ui-ico"><use href="#ico-pokedex"/></svg>Pokédex</button>
-  <button id="mainMuteBtn" aria-label="Sonido"><svg class="ui-ico"><use href="#ico-sound-on"/></svg></button>
+  <button id="mainSettingsBtn" aria-label="Configuración" title="Configuración"><svg class="ui-ico"><use href="#ico-gear"/></svg></button>
  </div>
- <div class="row">
+ <div class="row" style="margin-bottom:0">
   <button id="camBtn">Iniciar cámara</button>
   <button id="flipBtn" hidden>Cambiar cámara</button>
   <button id="arBtn" class="on">Colocar en el piso (AR)</button>
- </div>
- <div class="row" style="margin-bottom:0;margin-top:4px;padding-top:8px;border-top:1px solid var(--line);justify-content:center">
-  <button id="newGameBtn" style="font-size:11px;min-height:34px;padding:6px 14px;color:#fca5a5;border-color:rgba(239,68,68,.35)">Nueva partida</button>
  </div>
 </div></div>
 <div id="arUI">
  <div id="arTopBar">
   <span class="tb-pill" id="arMoney">1.500 ₽</span>
   <span class="tb-pill" id="arBalls">● 10</span>
+  <button id="arSettingsBtn" aria-label="Configuración" title="Configuración"><svg class="ui-ico"><use href="#ico-gear"/></svg></button>
  </div>
  <div id="arBushHud" hidden></div>
  <div id="arTip">Apuntá al piso y mové el celular despacio.</div>
- <div id="arBottom"><div id="arBar"><button id="arWild" class="on"><svg class="ui-ico"><use href="#ico-grass"/></svg>Wild</button><button id="arPartyBtn"><svg class="ui-ico"><use href="#ico-pokeball"/></svg>Pokémon</button><button id="arBagBtn"><svg class="ui-ico"><use href="#ico-bag"/></svg>Mochila</button><button id="arShopBtn"><svg class="ui-ico"><use href="#ico-shop"/></svg>Tienda</button><button id="arDexBtn"><svg class="ui-ico"><use href="#ico-pokedex"/></svg>Pokédex</button><button id="arMuteBtn" aria-label="Sonido"><svg class="ui-ico"><use href="#ico-sound-on"/></svg></button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div></div>
+ <div id="arBottom"><div id="arBar"><button id="arWild" class="on"><svg class="ui-ico"><use href="#ico-grass"/></svg>Wild</button><button id="arPartyBtn"><svg class="ui-ico"><use href="#ico-pokeball"/></svg>Pokémon</button><button id="arBagBtn"><svg class="ui-ico"><use href="#ico-bag"/></svg>Mochila</button><button id="arShopBtn"><svg class="ui-ico"><use href="#ico-shop"/></svg>Tienda</button><button id="arDexBtn"><svg class="ui-ico"><use href="#ico-pokedex"/></svg>Pokédex</button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div></div>
 </div>
 <div id="setupModal" role="dialog" aria-modal="true" aria-label="Configurar nueva partida">
  <div class="setup-box">
@@ -472,7 +475,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="pokedex-db.js?v=2"></script>
-<script src="src/audio/sfx.js?v=1"></script>
+<script src="src/audio/sfx.js?v=2"></script>
 <script src="src/battle/type-chart.js"></script>
 <script src="src/battle/ai.js"></script>
 <script src="src/battle/engine.js?v=6"></script>
@@ -482,11 +485,17 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=5"></script>
 <script src="src/ui/battle-ui.js?v=14"></script>
-<script src="src/ui/onboarding.js?v=16"></script>
+<script src="src/ui/onboarding.js?v=17"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
-const img=$("img"), shadow=$("shadow"), spriteEl=$("sprite");
-const allyImg=$("allyImg"), allyShadow=$("allyShadow"), allySpriteEl=$("allySprite"), stageEl=$("stage");
+const img=$("img"), shadow=$("shadow"), shadowImg=$("shadowImg"), spriteEl=$("sprite");
+const allyImg=$("allyImg"), allyShadow=$("allyShadow"), allyShadowImg=$("allyShadowImg"), allySpriteEl=$("allySprite"), stageEl=$("stage");
+let dynShadows=(()=>{try{return localStorage.getItem("pkar:dynShadow")!=="0"}catch(_){return true}})();
+function setDynamicShadows(v){
+ dynShadows=Boolean(v);
+ try{localStorage.setItem("pkar:dynShadow",dynShadows?"1":"0")}catch(_){}
+ render(); renderAlly();
+}
 const S={
  "sprite.scale":3,"sprite.x":0,"sprite.lift":0,
  "shadow.sx":1,"shadow.sy":1,"shadow.op":.55,"shadow.blur":6,"shadow.x":0,"shadow.y":0,
@@ -523,6 +532,18 @@ function render(){
  shadow.style.width=sw+"px"; shadow.style.height=sw*.25*S["shadow.sy"]+"px";
  shadow.style.opacity=S["shadow.op"]*(flt?.78:1); shadow.style.filter="blur("+(S["shadow.blur"]+(flt?2:0))+"px)";
  shadow.style.setProperty("--shx",S["shadow.x"]+"px"); shadow.style.setProperty("--shy",S["shadow.y"]+"px");
+ shadow.style.display=dynShadows?"none":"block";
+ if(shadowImg){
+  if(dynShadows&&img.src){
+   if(shadowImg.src!==img.src)shadowImg.src=img.src;
+   shadowImg.style.width=w+"px"; shadowImg.style.height=h+"px";
+   shadowImg.style.opacity=(S["shadow.op"]*(flt?.52:.78)).toFixed(2);
+   shadowImg.style.transform=`translate(-50%,0) scaleY(${flt?-0.26:-0.34}) skewX(-28deg)`;
+   shadowImg.classList.add("on");
+  }else{
+   shadowImg.classList.remove("on");
+  }
+ }
  tint2D(1);
 }
 img.addEventListener("load",render);
@@ -537,6 +558,17 @@ function renderAlly(){
  const sw=w*.7*S["shadow.sx"];
  allyShadow.style.width=sw+"px"; allyShadow.style.height=sw*.25*S["shadow.sy"]+"px";
  allyShadow.style.opacity=S["shadow.op"]; allyShadow.style.filter="blur("+S["shadow.blur"]+"px)";
+ allyShadow.style.display=dynShadows?"none":"block";
+ if(allyShadowImg){
+  if(dynShadows&&allyImg.src){
+   if(allyShadowImg.src!==allyImg.src)allyShadowImg.src=allyImg.src;
+   allyShadowImg.style.width=w+"px"; allyShadowImg.style.height=h+"px";
+   allyShadowImg.style.opacity=(S["shadow.op"]*.75).toFixed(2);
+   allyShadowImg.classList.add("on");
+  }else{
+   allyShadowImg.classList.remove("on");
+  }
+ }
 }
 allyImg.addEventListener("load",renderAlly);
 window.addEventListener("resize",()=>{render();renderAlly()});
@@ -602,7 +634,7 @@ function stopSampling(){clearInterval(sampTimer);sampTimer=null;lastRGB=null;tin
 
 /* ---- AR de piso: WebXR (hit-test + light-estimation + escala métrica real) con three.js ---- */
 const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip");
-let R,sc3,cam3,reticle,grp,spr,shd,allyGrp,allySpr,allyShd,allyTex=null,allyFr=[],allyFi=0,allyFt=0,dustGrp,dustTex=null,dustList=[],tex=null,lc,lcQ=null,ses=null,hit=null,probe=null,glBind=null,camRT=null,camSc=null,camCam=null,camThreeTex=null,camBuf=new Uint8Array(64),groundRGB=[.5,.5,.5],camSampleBad=false,lightMode="none",lastCamSampleAt=0,lastCamOkAt=0,placed=false,fr=[],fi=0,ft=0;
+let R,sc3,cam3,reticle,grp,spr,shd,shdProj,allyGrp,allySpr,allyShd,allyShdProj,allyTex=null,allyFr=[],allyFi=0,allyFt=0,dustGrp,dustTex=null,dustList=[],tex=null,lc,lcQ=null,ses=null,hit=null,probe=null,glBind=null,camRT=null,camSc=null,camCam=null,camThreeTex=null,camBuf=new Uint8Array(64),groundRGB=[.5,.5,.5],camSampleBad=false,lightMode="none",lastCamSampleAt=0,lastCamOkAt=0,placed=false,fr=[],fi=0,ft=0;
 let battleActive=false, battleUI=null, battleVFX=null, wildBush=null, onboardingUI=null, lastViewerPos=null, lastViewerFwd=null;
 let allyCurrent={name:"",id:"",src:"",cors:true,heightMeters:0.7,weightKg:15,floatHint:"auto"};
 const sheetCache=new Map(); // Cache GPU de sheets decodificados (front/back) para cambio instantáneo
@@ -730,16 +762,69 @@ function initGL(){
   px(8,9,5.6,"#c8c8c8"); px(5,9,3.8,"#d4d4d4"); px(11,9,3.8,"#c0c0c0"); px(8,6,4.2,"#e8e8e8"); px(6,7,3.2,"#ffffff");
  });
  dustTex.magFilter=dustTex.minFilter=THREE.NearestFilter; dustTex.generateMipmaps=false;
+ // Shader ultra liviano (5-tap blur, 0 pases extra) para sombra proyectada con la silueta animada real del Pokémon
+ const makeProjectedShadowMat=()=>new THREE.ShaderMaterial({
+  uniforms:{
+   tMap:{value:null},
+   uFrame:{value:new THREE.Vector2(0,1)},
+   uSkew:{value:new THREE.Vector2(0.28,0.62)},
+   uBlur:{value:0.018},
+   uOpacity:{value:0.52},
+   uClipY:{value:0}
+  },
+  vertexShader:`
+   uniform vec2 uSkew;
+   varying vec2 vUv;
+   void main(){
+    vUv=uv;
+    vec3 p=position;
+    p.x+=uv.y*uSkew.x;
+    p.z*=uSkew.y;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);
+   }`,
+  fragmentShader:`
+   uniform sampler2D tMap;
+   uniform vec2 uFrame;
+   uniform float uBlur,uOpacity,uClipY;
+   varying vec2 vUv;
+   float sampleA(vec2 uv){
+    if(uv.y<uClipY||uv.y>1.0||uv.x<0.0||uv.x>1.0)return 0.0;
+    float fx=clamp(uFrame.x+uv.x*uFrame.y,uFrame.x+0.0005,uFrame.x+uFrame.y-0.0005);
+    return step(0.45,texture2D(tMap,vec2(fx,uv.y)).a);
+   }
+   void main(){
+    float b=uBlur;
+    float a=sampleA(vUv)*0.40
+           +sampleA(vUv+vec2( b, b))*0.15
+           +sampleA(vUv+vec2(-b, b))*0.15
+           +sampleA(vUv+vec2( b,-b))*0.15
+           +sampleA(vUv+vec2(-b,-b))*0.15;
+    if(a<0.02)discard;
+    float fade=mix(1.0,0.48,vUv.y);
+    gl_FragColor=vec4(0.04,0.05,0.09,a*uOpacity*fade);
+   }`,
+  transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false
+ });
+ const makeProjShadowMesh=()=>{
+  const geo=new THREE.PlaneGeometry(1,1).translate(0,.5,0);
+  geo.rotateX(-Math.PI/2); // vUv.y=0 queda en los pies (0,0,0) y vUv.y=1 se proyecta hacia -Z sobre el piso
+  const m=new THREE.Mesh(geo,makeProjectedShadowMat());
+  m.renderOrder=2;
+  m.visible=false;
+  return m;
+ };
+ shdProj=makeProjShadowMesh();
  dustGrp=new THREE.Group();
- grp.add(shd,spr,dustGrp);
+ grp.add(shd,shdProj,spr,dustGrp);
 
  // Grupo 3D para tu Pokémon (back sprite) en combates AR, separado 2 m del salvaje
  allyGrp=new THREE.Group(); allyGrp.visible=false; sc3.add(allyGrp);
  allyShd=new THREE.Mesh(flat(new THREE.PlaneGeometry(1,1)),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,map:shd.material.map}));
  allyShd.renderOrder=2;
+ allyShdProj=makeProjShadowMesh();
  allySpr=new THREE.Mesh(new THREE.PlaneGeometry(1,1).translate(0,.5,0),makeLitSpriteMat());
  allySpr.renderOrder=3;
- allyGrp.add(allyShd,allySpr);
+ allyGrp.add(allyShd,allyShdProj,allySpr);
 }
 
 // Posiciona a tu Pokémon cerca y al salvaje a 2.0 metros frente a él sobre el mismo plano del piso
@@ -1146,10 +1231,10 @@ function onFrame(t,frame){
    if(vp){
     const q=vp.transform.position;
     const yaw=Math.atan2(q.x-grp.position.x,q.z-grp.position.z);
-    spr.rotation.y=yaw; shd.rotation.y=yaw;
+    spr.rotation.y=yaw; shd.rotation.y=yaw; if(shdProj)shdProj.rotation.y=yaw;
     if(battleActive&&allyGrp.visible){
      const ayaw=Math.atan2(q.x-allyGrp.position.x,q.z-allyGrp.position.z);
-     allySpr.rotation.y=ayaw; allyShd.rotation.y=ayaw;
+     allySpr.rotation.y=ayaw; allyShd.rotation.y=ayaw; if(allyShdProj)allyShdProj.rotation.y=ayaw;
      // Cambio dinámico FRONT ↔ BACK según desde qué lado mirás a cada Pokémon en AR
      const fx=grp.position.x-allyGrp.position.x, fz=grp.position.z-allyGrp.position.z;
      const fLen=Math.hypot(fx,fz);
@@ -1263,11 +1348,33 @@ function onFrame(t,frame){
   spr.rotation.z=vfxOut.wildJumpRotZ||0;
   spr.material.uniforms.uClipY.value=wClip;
   spr.material.uniforms.uFlash.value=Math.max(battleFx.wildHit>.5?1:0,vfxOut.wildCaptureFlash||0);
+  // Dirección y alargamiento de la sombra proyectada según iluminación real de 4 cuadrantes
+  const lumC=c=>(c?.r||1)*.299+(c?.g||1)*.587+(c?.b||1)*.114;
+  const lLeft=(lumC(lcQ.tl)+lumC(lcQ.bl))*.5, lRight=(lumC(lcQ.tr)+lumC(lcQ.br))*.5;
+  const lTop=(lumC(lcQ.tl)+lumC(lcQ.tr))*.5;
+  const shSkewX=Math.max(-.55,Math.min(.55,(lLeft-lRight)*1.4+.22));
+  const shLenZ=Math.max(.38,Math.min(.92,.48+(1-Math.min(1,lTop))*.42));
   const shFactor=extraY>0?1/(1+extraY*(flt?.65:1.1)):1;
   const sw=visW*.85*S["shadow.sx"]*shFactor*(1-wClip)*wCapSc;
+  const shOp=S["shadow.op"]*(extraY>0?Math.max(.32,shFactor):1)*(1-wClip)*wCapSc;
+  shd.visible=!dynShadows;
   shd.scale.set(sw,1,sw*.55*S["shadow.sy"]);
   shd.position.set(S["shadow.x"]*.004+wJx+wSxOff,.003,S["shadow.y"]*.004+wJz+wSzOff);
-  shd.material.opacity=S["shadow.op"]*(extraY>0?Math.max(.35,shFactor):1)*(1-wClip)*wCapSc;
+  shd.material.opacity=shOp;
+  if(shdProj){
+   shdProj.visible=dynShadows&&Boolean(spr.material.uniforms.tMap.value);
+   if(shdProj.visible){
+    const pu=shdProj.material.uniforms;
+    pu.tMap.value=spr.material.uniforms.tMap.value;
+    pu.uFrame.value.copy(spr.material.uniforms.uFrame.value);
+    pu.uSkew.value.set(shSkewX,shLenZ);
+    pu.uBlur.value=.016+extraY*.022;
+    pu.uOpacity.value=shOp;
+    pu.uClipY.value=wClip;
+    shdProj.scale.set(w*sxMul*wCapSc,1,h*syMul*wCapSc);
+    shdProj.position.set(S["shadow.x"]*.004+wJx+wSxOff+extraY*shSkewX*.25,.003,S["shadow.y"]*.004+wJz+wSzOff-extraY*.18);
+   }
+  }
   // Renderizar también a tu Pokémon (back sprite) a 2 metros en combate AR
   if(battleActive&&allyTex&&allyGrp.visible){
    if(allyFr.length>1){allyFt=Math.min(allyFt+t-(onFrame.p||t),1000);while(allyFt>=allyFr[allyFi]){allyFt-=allyFr[allyFi];allyFi=(allyFi+1)%allyFr.length}allySpr.material.uniforms.uFrame.value.set(allyFi/allyFr.length,1/allyFr.length)}
@@ -1334,9 +1441,25 @@ function onFrame(t,frame){
    allySpr.material.uniforms.uFlash.value=Math.max(battleFx.playerHit>.5?1:0,vfxOut.allyRecallFlash||0,vfxOut.allyEvoFlash||0);
    const aShF=aExtraY>0?1/(1+aExtraY*(aFlt?.65:1.1)):1;
    const aSw=aVisW*.85*S["shadow.sx"]*aShF*(1-aClip)*rSc;
+   const aShOp=S["shadow.op"]*(aExtraY>0?Math.max(.32,aShF):1)*(1-aClip)*rSc;
+   allyShd.visible=!dynShadows;
    allyShd.scale.set(aSw,1,aSw*.55*S["shadow.sy"]);
    allyShd.position.set(aJx+aSxOff,.003,aJz+aSzOff);
-   allyShd.material.opacity=S["shadow.op"]*(aExtraY>0?Math.max(.35,aShF):1)*(1-aClip)*rSc;
+   allyShd.material.opacity=aShOp;
+   if(allyShdProj){
+    allyShdProj.visible=dynShadows&&Boolean(allySpr.material.uniforms.tMap.value);
+    if(allyShdProj.visible){
+     const apu=allyShdProj.material.uniforms;
+     apu.tMap.value=allySpr.material.uniforms.tMap.value;
+     apu.uFrame.value.copy(allySpr.material.uniforms.uFrame.value);
+     apu.uSkew.value.set(shSkewX,shLenZ);
+     apu.uBlur.value=.016+aExtraY*.022;
+     apu.uOpacity.value=aShOp;
+     apu.uClipY.value=aClip;
+     allyShdProj.scale.set(aw*aSx*rSc,1,ah*aSy*rSc);
+     allyShdProj.position.set(aJx+aSxOff+aExtraY*shSkewX*.25,.003,aJz+aSzOff-aExtraY*.18);
+    }
+   }
   }
   if(dustList.length){
    const rs=R.xr.getReferenceSpace();
@@ -1816,7 +1939,9 @@ async function init(){
     return;
    }
    await battleUI.startBattle(wild, "wild");
-  }
+  },
+  getDynamicShadows: () => dynShadows,
+  setDynamicShadows: (v) => setDynamicShadows(v),
  });
 }
 function arMsg(t){arTip.textContent=t;arTip.style.display="block";clearTimeout(arMsg.t);if(placed)arMsg.t=setTimeout(()=>arTip.style.display="none",5000)}

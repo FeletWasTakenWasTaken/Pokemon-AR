@@ -4,11 +4,29 @@
 (function (global) {
   "use strict";
 
+  const STORAGE_KEY = "pkar:audio:v1";
   let ctx = null;
+  let sfxVol = 0.8;
+  let musicVol = 0.6;
   let muted = false;
 
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (saved && typeof saved === "object") {
+      if (typeof saved.sfxVol === "number") sfxVol = Math.max(0, Math.min(1, saved.sfxVol));
+      if (typeof saved.musicVol === "number") musicVol = Math.max(0, Math.min(1, saved.musicVol));
+      if (typeof saved.muted === "boolean") muted = saved.muted;
+    }
+  } catch (_) {}
+
+  function persist() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ sfxVol, musicVol, muted }));
+    } catch (_) {}
+  }
+
   function getCtx() {
-    if (muted) return null;
+    if (muted || sfxVol <= 0.001) return null;
     const AC = global.AudioContext || global.webkitAudioContext;
     if (!AC) return null;
     if (!ctx) ctx = new AC();
@@ -19,6 +37,7 @@
   function tone(freq, dur, type = "square", vol = 0.08, delay = 0, slideTo = null) {
     const ac = getCtx();
     if (!ac) return;
+    const effVol = Math.max(0.0002, vol * sfxVol);
     const t0 = ac.currentTime + delay;
     const osc = ac.createOscillator();
     const gain = ac.createGain();
@@ -26,7 +45,7 @@
     osc.frequency.setValueAtTime(freq, t0);
     if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t0 + dur);
     gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.linearRampToValueAtTime(vol, t0 + 0.01);
+    gain.gain.linearRampToValueAtTime(effVol, t0 + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(gain);
     gain.connect(ac.destination);
@@ -53,8 +72,12 @@
     evolve()     {
       [392, 493.88, 587.33, 783.99, 987.77].forEach((f, i) => tone(f, 0.14, "square", 0.08, i * 0.12));
     },
-    setMuted(v)  { muted = Boolean(v); },
-    isMuted()    { return muted; },
+    setMuted(v)      { muted = Boolean(v); persist(); },
+    isMuted()        { return muted || sfxVol <= 0.001; },
+    setSfxVolume(v)  { sfxVol = Math.max(0, Math.min(1, Number(v) || 0)); muted = sfxVol <= 0.001; persist(); },
+    getSfxVolume()   { return muted ? 0 : sfxVol; },
+    setMusicVolume(v){ musicVol = Math.max(0, Math.min(1, Number(v) || 0)); persist(); },
+    getMusicVolume() { return musicVol; },
   };
 
   global.BattleSFX = SFX;
