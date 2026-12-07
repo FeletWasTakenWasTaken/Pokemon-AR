@@ -417,13 +417,14 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
   <button id="mainShopBtn"><svg class="ui-ico"><use href="#ico-shop"/></svg>Tienda</button>
   <button id="mainDexBtn"><svg class="ui-ico"><use href="#ico-pokedex"/></svg>Pokédex</button>
   <button id="mainMuteBtn" aria-label="Sonido"><svg class="ui-ico"><use href="#ico-sound-on"/></svg></button>
-  <button id="myStarterBtn">Mi inicial</button>
-  <button id="newGameBtn">Nueva partida</button>
  </div>
  <div class="row">
   <button id="camBtn">Iniciar cámara</button>
   <button id="flipBtn" hidden>Cambiar cámara</button>
   <button id="arBtn" class="on">Colocar en el piso (AR)</button>
+ </div>
+ <div class="row" style="margin-bottom:0;margin-top:4px;padding-top:8px;border-top:1px solid var(--line);justify-content:center">
+  <button id="newGameBtn" style="font-size:11px;min-height:34px;padding:6px 14px;color:#fca5a5;border-color:rgba(239,68,68,.35)">Nueva partida</button>
  </div>
 </div></div>
 <div id="arUI">
@@ -476,7 +477,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=5"></script>
 <script src="src/ui/battle-ui.js?v=14"></script>
-<script src="src/ui/onboarding.js?v=14"></script>
+<script src="src/ui/onboarding.js?v=15"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
 const img=$("img"), shadow=$("shadow"), spriteEl=$("sprite");

@@ -910,23 +910,53 @@
     wildBtn.onclick = triggerWildEncounter;
     if (arWildBtn) arWildBtn.onclick = triggerWildEncounter;
 
-    myStarterBtn.onclick = async () => {
-      const save = global.GameState.loadSave();
-      if (!save || !save.party.length) return openOnboarding();
-      const lead = save.party[0];
-      await hooks.showPokemon(lead.id, lead.shiny, {
-        banner: `Mostrando a tu compañero ${lead.name} (Nv. ${lead.level}).`,
-      });
-    };
+    if (myStarterBtn) {
+      myStarterBtn.onclick = async () => {
+        const save = global.GameState.loadSave();
+        if (!save || !save.party.length) return openOnboarding();
+        const lead = save.party[0];
+        await hooks.showPokemon(lead.id, lead.shiny, {
+          banner: `Mostrando a tu compañero ${lead.name} (Nv. ${lead.level}).`,
+        });
+      };
+    }
 
-    newGameBtn.onclick = () => {
+    function openNewGameConfirmModal() {
       const save = global.GameState.loadSave();
-      if (!save || confirm("¿Reiniciar tu partida para elegir otra generación e inicial?")) {
-        global.GameState.clearSave();
-        refreshTrainerBar();
+      if (!save) {
         openOnboarding();
+        return;
       }
-    };
+      menuModalTitle.textContent = "Nueva partida";
+      menuModalBody.innerHTML = `
+        <div class="menu-item-card" style="flex-direction:column;align-items:stretch;gap:12px;border-color:rgba(239,68,68,.45)">
+          <div style="font-size:12px;line-height:1.5;color:var(--ink)">
+            ¿Seguro que querés empezar una <b>nueva partida desde cero</b>?
+          </div>
+          <div style="font-size:11px;color:var(--mut);line-height:1.4">
+            Se borrará tu equipo actual, Caja PC, dinero, objetos y progreso de la Pokédex.
+          </div>
+          <div class="menu-actions" style="justify-content:flex-end">
+            <button type="button" id="cancelNewGameBtn">Cancelar</button>
+            <button type="button" id="confirmNewGameBtn" style="background:#dc2626;border-color:#ef4444;color:#fff;font-weight:700">Sí, empezar de cero</button>
+          </div>
+        </div>
+      `;
+      const cancelBtn = document.getElementById("cancelNewGameBtn");
+      const confirmBtn = document.getElementById("confirmNewGameBtn");
+      if (cancelBtn) cancelBtn.onclick = closeMenuModal;
+      if (confirmBtn) {
+        confirmBtn.onclick = () => {
+          closeMenuModal();
+          global.GameState.clearSave();
+          refreshTrainerBar();
+          openOnboarding();
+        };
+      }
+      menuModal.classList.add("open");
+    }
+
+    if (newGameBtn) newGameBtn.onclick = openNewGameConfirmModal;
 
     // Startup check: if no save exists, launch Generation + Starter selection!
     const existing = global.GameState.loadSave();
