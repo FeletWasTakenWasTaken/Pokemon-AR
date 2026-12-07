@@ -213,21 +213,34 @@
       if (!mon || !el) return;
       menuOpen = true;
       const fr = typeof mon.friendship === "number" ? mon.friendship : 70;
-      const mood = friendshipMood(fr);
+      const frPct = Math.max(0, Math.min(100, Math.round((fr / 255) * 100)));
       const forager = canForage(mon);
       const isSearching = Boolean(forageState);
 
       el.innerHTML = `
         <div class="pet-head">
-          <span><b>${mon.shiny ? "✨ " : ""}${mon.name}</b> · ${mood.emoji} Amistad ${fr}/255</span>
-          <button type="button" id="petCloseBtn" class="pet-x">✕</button>
+          <div class="pet-head-spr">
+            <img src="Sprites/${mon.shiny ? "Shiny/" : ""}${mon.id}.gif" alt="${mon.name}" onerror="this.onerror=null;this.src='Sprites/${mon.id}.png'">
+          </div>
+          <div class="pet-head-meta">
+            <div class="pet-head-top">
+              <b>${mon.shiny ? "✨ " : ""}${mon.name}</b>
+              <span style="font-size:10px;color:var(--mut)">Nv.${mon.level}</span>
+            </div>
+            <div class="pet-fr-row">
+              <svg class="ui-ico"><use href="#ico-heart"/></svg>
+              <div class="pet-fr-track"><div class="pet-fr-fill" style="width:${frPct}%"></div></div>
+              <span>${fr}/255</span>
+            </div>
+          </div>
+          <button type="button" id="petCloseBtn" class="pet-x" aria-label="Cerrar">✕</button>
         </div>
         <div class="pet-btns">
-          <button type="button" id="petFollowBtn" class="${followContinuous ? "on" : ""}">🐾 Seguir: ${followContinuous ? "ON" : "OFF"}</button>
-          <button type="button" id="petTalkBtn">💬 Hablar</button>
-          <button type="button" id="petCaressBtn">✋ Acariciar</button>
-          ${env.onStartHandPet ? `<button type="button" id="petHandBtn">🤚 Mano IRL</button>` : ""}
-          ${forager ? `<button type="button" id="petForageBtn" ${isSearching ? "disabled" : ""}>🔍 ${isSearching ? "Buscando…" : "Buscar"}</button>` : ""}
+          <button type="button" id="petFollowBtn" class="${followContinuous ? "on" : ""}"><svg class="ui-ico"><use href="#ico-follow"/></svg>Seguir ${followContinuous ? "ON" : "OFF"}</button>
+          <button type="button" id="petTalkBtn"><svg class="ui-ico"><use href="#ico-talk"/></svg>Hablar</button>
+          <button type="button" id="petCaressBtn"><svg class="ui-ico"><use href="#ico-pet"/></svg>Acariciar</button>
+          ${env.onStartHandPet && env.canUseHandIRL && env.canUseHandIRL() ? `<button type="button" id="petHandBtn"><svg class="ui-ico"><use href="#ico-pet"/></svg>Mano IRL</button>` : ""}
+          ${forager ? `<button type="button" id="petForageBtn" ${isSearching ? "disabled" : ""}><svg class="ui-ico"><use href="#ico-search"/></svg>${isSearching ? "Buscando…" : "Buscar"}</button>` : ""}
         </div>
       `;
       el.hidden = false;
@@ -259,8 +272,8 @@
       const cBtn = el.querySelector("#petCaressBtn");
       if (cBtn) {
         cBtn.onclick = () => {
-          petPokemon();
-          openMenu();
+          closeMenu();
+          startTouchPetMode();
         };
       }
 
@@ -485,8 +498,140 @@
       return { happyHopY };
     }
 
+    // Modo Acariciar en pantalla estilo Pokémon-Amie / Poké Recreo (arrastrar la mano sobre el Pokémon)
+    let touchPetActive = false;
+    let touchPetCleanup = null;
+
+    function stopTouchPetMode() {
+      touchPetActive = false;
+      if (typeof touchPetCleanup === "function") {
+        touchPetCleanup();
+        touchPetCleanup = null;
+      }
+      if (env.petLayerEl) {
+        env.petLayerEl.hidden = true;
+        env.petLayerEl.innerHTML = "";
+      }
+    }
+
+    function startTouchPetMode() {
+      const layer = env.petLayerEl;
+      const mon = getLeadMon();
+      if (!layer || !mon) {
+        petPokemon();
+        return;
+      }
+      stopTouchPetMode();
+      touchPetActive = true;
+      layer.hidden = false;
+      layer.innerHTML = `
+        <div class="pet-hud-bar">
+          <span>✋ Arrastrá la mano sobre <b>${mon.name}</b> para acariciarlo</span>
+          <button type="button" id="petModeDoneBtn" class="pet-x">✕ Listo</button>
+        </div>
+        <div id="petHandCursor" class="pet-hand-cursor" aria-hidden="true">✋</div>
+      `;
+
+      const doneBtn = layer.querySelector("#petModeDoneBtn");
+      const cursor = layer.querySelector("#petHandCursor");
+      if (doneBtn) {
+        doneBtn.addEventListener("beforexrselect", (e) => e.preventDefault());
+        doneBtn.onclick = (e) => { e.stopPropagation(); stopTouchPetMode(); };
+      }
+
+      // Posicionar mano inicialmente cerca del centro / Pokémon
+      const initX = (lastProj.inFront ? lastProj.x : 0.5) * window.innerWidth;
+      const initY = (lastProj.inFront ? lastProj.y : 0.5) * window.innerHeight;
+      cursor.style.left = initX + "px";
+      cursor.style.top = initY + "px";
+
+      let dragging = false;
+      let prevX = 0, prevY = 0;
+      let strokePx = 0;
+      let lastMiniHeartAt = 0;
+      let lastRewardAt = 0;
+
+      const spawnMiniHeart2D = (x, y) => {
+        const h = document.createElement("span");
+        h.className = "pet-heart-2d";
+        h.textContent = "💗";
+        h.style.left = (x + (Math.random() - 0.5) * 28) + "px";
+        h.style.top = (y - 14) + "px";
+        layer.appendChild(h);
+        setTimeout(() => h.remove(), 820);
+      };
+
+      const isOverPokemon = (cx, cy) => {
+        if (!lastProj.inFront) return false;
+        const px = lastProj.x * window.innerWidth;
+        const py = lastProj.y * window.innerHeight;
+        return Math.hypot(cx - px, cy - py) <= Math.max(115, Math.min(185, window.innerWidth * 0.34));
+      };
+
+      const onDown = (ev) => {
+        if (ev.target && ev.target.closest && ev.target.closest("#petModeDoneBtn")) return;
+        ev.preventDefault();
+        dragging = true;
+        prevX = ev.clientX;
+        prevY = ev.clientY;
+        cursor.classList.add("rubbing");
+        cursor.style.left = ev.clientX + "px";
+        cursor.style.top = ev.clientY + "px";
+        try { layer.setPointerCapture(ev.pointerId); } catch (_) {}
+      };
+
+      const onMove = (ev) => {
+        if (!dragging) return;
+        ev.preventDefault();
+        const cx = ev.clientX, cy = ev.clientY;
+        const dx = cx - prevX, dy = cy - prevY;
+        const dist = Math.hypot(dx, dy);
+        prevX = cx; prevY = cy;
+
+        const tilt = Math.max(-22, Math.min(22, dx * 1.4));
+        cursor.style.left = cx + "px";
+        cursor.style.top = cy + "px";
+        cursor.style.transform = `translate(-50%, -50%) rotate(${tilt.toFixed(1)}deg) scale(1.08)`;
+
+        if (isOverPokemon(cx, cy) && dist > 1.5) {
+          strokePx += dist;
+          happyHopT = Math.max(happyHopT, 0.22);
+          const now = performance.now();
+          if (now - lastMiniHeartAt > 240) {
+            lastMiniHeartAt = now;
+            spawnMiniHeart2D(cx, cy);
+          }
+          if (strokePx >= 190 && now - lastRewardAt >= 1600) {
+            strokePx = 0;
+            lastRewardAt = now;
+            petPokemon();
+          }
+        }
+      };
+
+      const onUp = (ev) => {
+        dragging = false;
+        cursor.classList.remove("rubbing");
+        cursor.style.transform = "translate(-50%, -50%)";
+        try { layer.releasePointerCapture(ev.pointerId); } catch (_) {}
+      };
+
+      layer.addEventListener("pointerdown", onDown, { passive: false });
+      layer.addEventListener("pointermove", onMove, { passive: false });
+      layer.addEventListener("pointerup", onUp);
+      layer.addEventListener("pointercancel", onUp);
+
+      touchPetCleanup = () => {
+        layer.removeEventListener("pointerdown", onDown);
+        layer.removeEventListener("pointermove", onMove);
+        layer.removeEventListener("pointerup", onUp);
+        layer.removeEventListener("pointercancel", onUp);
+      };
+    }
+
     function clear() {
       closeMenu();
+      stopTouchPetMode();
       followContinuous = false;
       forageState = null;
       lastWalkPos = null;
@@ -505,6 +650,9 @@
       tryTapPokemon,
       openMenu,
       closeMenu,
+      startTouchPetMode,
+      stopTouchPetMode,
+      isTouchPetActive: () => touchPetActive,
       talkToPokemon,
       petPokemon,
       startForage,

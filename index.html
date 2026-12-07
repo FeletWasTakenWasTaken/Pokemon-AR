@@ -332,15 +332,31 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 #arBushHud{position:absolute;left:50%;top:calc(56px + env(safe-area-inset-top,0px));transform:translateX(-50%);padding:8px 14px;border-radius:999px;background:rgba(13,18,24,.88);border:2px solid #22c55e;color:#eef1f6;font-size:11px;font-weight:700;text-align:center;white-space:nowrap;pointer-events:none;z-index:13;box-shadow:0 4px 14px rgba(0,0,0,.45)}
 #arBushHud.ready{background:rgba(20,36,24,.94);border-color:#facc15;color:#fef08a}
 #arBushHud[hidden]{display:none!important}
-#arUI.in-battle #arTopBar,#arUI.in-battle #arBar,#arUI.in-battle #arBushHud,#arUI.in-battle #arPetMenu,#arUI.in-battle #arHandHud{display:none!important}
+#arUI.in-battle #arTopBar,#arUI.in-battle #arBar,#arUI.in-battle #arBushHud,#arUI.in-battle #arPetMenu,#arUI.in-battle #arHandHud,#arUI.in-battle #arPetLayer{display:none!important}
+#arPetLayer{position:fixed;inset:0;z-index:22;touch-action:none;pointer-events:auto;user-select:none;-webkit-user-select:none}
+#arPetLayer[hidden]{display:none!important}
+.pet-hud-bar{position:absolute;left:50%;top:calc(56px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(13,18,28,.92);border:2px solid #f472b6;color:#fff;font-size:10px;font-weight:700;max-width:92vw;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.pet-hand-cursor{position:absolute;font-size:48px;line-height:1;pointer-events:none;transform:translate(-50%,-50%);filter:drop-shadow(0 4px 10px rgba(0,0,0,.6));transition:transform .08s ease-out}
+.pet-hand-cursor.rubbing{filter:drop-shadow(0 0 14px rgba(244,114,182,.85))}
+.pet-heart-2d{position:absolute;font-size:20px;pointer-events:none;animation:petHeartFloat .8s ease-out forwards}
+@keyframes petHeartFloat{0%{transform:translate(-50%,0) scale(.6);opacity:0}20%{opacity:1;transform:translate(-50%,-14px) scale(1.15)}100%{transform:translate(-50%,-56px) scale(.85);opacity:0}}
 #arHandHud{position:absolute;left:50%;top:calc(98px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(13,18,28,.92);border:2px solid #f43f5e;color:#fff;font-size:10px;font-weight:700;pointer-events:auto;z-index:14;max-width:92vw;box-shadow:0 4px 14px rgba(0,0,0,.5)}
 #arHandHud[hidden]{display:none!important}
-#arPetMenu{background:rgba(13,18,26,.92);border:1px solid rgba(56,189,248,.45);border-radius:14px;padding:9px 10px;pointer-events:auto;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+#arPetMenu{background:var(--panel);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:16px;padding:10px 12px;pointer-events:auto;box-shadow:0 8px 24px rgba(0,0,0,.55);max-width:420px;width:100%;margin:0 auto}
 #arPetMenu[hidden]{display:none!important}
-.pet-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;margin-bottom:7px;color:var(--ink)}
-.pet-x{padding:2px 8px!important;min-height:26px!important;font-size:11px}
-.pet-btns{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
-.pet-btns button{padding:6px 11px;min-height:34px;font-size:11px;flex:1 1 auto}
+.pet-head{display:flex;align-items:center;gap:10px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--line)}
+.pet-head-spr{width:34px;height:34px;flex:0 0 34px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px}
+.pet-head-spr img{max-width:30px;max-height:30px;image-rendering:pixelated;object-fit:contain}
+.pet-head-meta{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}
+.pet-head-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;color:var(--ink)}
+.pet-head-top b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pet-fr-row{display:flex;align-items:center;gap:6px;font-size:9px;color:var(--mut);font-variant-numeric:tabular-nums}
+.pet-fr-row .ui-ico{width:11px;height:11px;margin-right:0;color:#f472b6}
+.pet-fr-track{flex:1;height:5px;background:rgba(255,255,255,.12);border-radius:999px;overflow:hidden}
+.pet-fr-fill{height:100%;background:linear-gradient(90deg,#f472b6,#facc15);transition:width .25s ease}
+.pet-x{padding:0!important;width:32px;height:32px;min-height:32px!important;flex:0 0 32px;border-radius:999px;font-size:12px;display:inline-flex;align-items:center;justify-content:center}
+.pet-btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.pet-btns button{display:inline-flex;align-items:center;justify-content:center;padding:7px 10px;min-height:36px;font-size:11px;border-radius:999px;white-space:nowrap}
 #arUI #battleHud{top:calc(12px + env(safe-area-inset-top,0px));bottom:var(--ar-hud-bottom,calc(275px + env(safe-area-inset-bottom,0px)));transition:bottom .18s ease-out}
 #arUI #menuModal{pointer-events:auto}
 .ui-ico{width:15px;height:15px;display:inline-block;vertical-align:-2px;margin-right:5px;fill:currentColor;flex:0 0 auto}
@@ -362,6 +378,11 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
   <symbol id="ico-sound-on" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3zm12.5 3a3.5 3.5 0 0 0-1.8-3.05v6.1A3.5 3.5 0 0 0 15.5 12zm-1.8-7.5v2.06A6 6 0 0 1 18 12a6 6 0 0 1-4.3 5.44v2.06A8 8 0 0 0 20 12a8 8 0 0 0-6.3-7.5z"/></symbol>
   <symbol id="ico-sound-off" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3zm13.5 3 2.8-2.8-1.4-1.4-2.8 2.8-2.8-2.8-1.4 1.4 2.8 2.8-2.8 2.8 1.4 1.4 2.8-2.8 2.8 2.8 1.4-1.4-2.8-2.8z"/></symbol>
   <symbol id="ico-gear" viewBox="0 0 24 24"><path d="M19.4 13a7.9 7.9 0 0 0 .06-1 7.9 7.9 0 0 0-.06-1l2.1-1.6a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.6-.22l-2.48 1a7.4 7.4 0 0 0-1.72-1l-.38-2.64a.5.5 0 0 0-.5-.44h-4a.5.5 0 0 0-.5.44l-.38 2.64a7.4 7.4 0 0 0-1.72 1l-2.48-1a.5.5 0 0 0-.6.22l-2 3.46a.5.5 0 0 0 .12.64L4.6 11a7.9 7.9 0 0 0-.06 1 7.9 7.9 0 0 0 .06 1l-2.1 1.6a.5.5 0 0 0-.12.64l2 3.46a.5.5 0 0 0 .6.22l2.48-1a7.4 7.4 0 0 0 1.72 1l.38 2.64a.5.5 0 0 0 .5.44h4a.5.5 0 0 0 .5-.44l.38-2.64a7.4 7.4 0 0 0 1.72-1l2.48 1a.5.5 0 0 0 .6-.22l2-3.46a.5.5 0 0 0-.12-.64L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></symbol>
+  <symbol id="ico-follow" viewBox="0 0 24 24"><path d="M7.5 11.5A2.5 2.5 0 1 1 7.5 6.5a2.5 2.5 0 0 1 0 5zm9 1A2.5 2.5 0 1 1 16.5 7.5a2.5 2.5 0 0 1 0 5zM4 17.5C4 14.8 6.4 13 9 13s5 1.8 5 4.5c0 1.5-1.2 2.5-2.6 2.5H6.6C5.2 20 4 19 4 17.5zm10.8 2.5c.6-.7 1-1.6 1-2.6 0-1.1-.3-2.1-.9-2.9.6-.3 1.3-.5 2.1-.5 2.2 0 4 1.5 4 3.6 0 1.4-1 2.4-2.4 2.4h-3.8z"/></symbol>
+  <symbol id="ico-talk" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm3 6v2h10v-2H7zm0-3v2h10V7H7z"/></symbol>
+  <symbol id="ico-pet" viewBox="0 0 24 24"><path d="M10 3a1.3 1.3 0 0 1 2.6 0v6.5h.8V4.2a1.3 1.3 0 0 1 2.6 0v6.3h.8V6.2a1.3 1.3 0 0 1 2.6 0v8.3c0 3.8-2.8 6.5-6.6 6.5h-1.6c-2.8 0-5.1-1.6-6.2-4.2l-1.9-4.5a1.4 1.4 0 0 1 2.5-1.2l1.6 2.5V4.8a1.3 1.3 0 0 1 2.6 0V9.5h.2V3z"/></symbol>
+  <symbol id="ico-search" viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 1 0 4.6 13.4l4.5 4.5 1.9-1.9-4.5-4.5A7.5 7.5 0 0 0 10.5 3zm0 2.6a4.9 4.9 0 1 1 0 9.8 4.9 4.9 0 0 1 0-9.8z"/></symbol>
+  <symbol id="ico-heart" viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.7 3.2 5 6.8 5c2.1 0 3.7 1.1 5.2 2.8C13.5 6.1 15.1 5 17.2 5c3.6 0 5.6 3.7 4.3 6.8C19.5 16.4 12 21 12 21z"/></symbol>
  </defs>
 </svg><div id="app">
 <div id="stage">
@@ -448,6 +469,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
  </div>
  <div id="arBushHud" hidden></div>
  <div id="arHandHud" hidden></div>
+ <div id="arPetLayer" hidden></div>
  <div id="arTip">Apuntá al piso y mové el celular despacio.</div>
  <div id="arBottom"><div id="arPetMenu" hidden></div><div id="arBar"><button id="arWild" class="on"><svg class="ui-ico"><use href="#ico-grass"/></svg>Wild</button><button id="arPartyBtn"><svg class="ui-ico"><use href="#ico-pokeball"/></svg>Pokémon</button><button id="arBagBtn"><svg class="ui-ico"><use href="#ico-bag"/></svg>Mochila</button><button id="arShopBtn"><svg class="ui-ico"><use href="#ico-shop"/></svg>Tienda</button><button id="arDexBtn"><svg class="ui-ico"><use href="#ico-pokedex"/></svg>Pokédex</button><button id="arRe">Reubicar</button><button id="arExit">Salir</button></div></div>
 </div>
@@ -490,7 +512,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/engine.js?v=7"></script>
 <script src="src/battle/vfx.js?v=12"></script>
 <script src="src/ar/wild-bush.js?v=2"></script>
-<script src="src/ar/companion.js?v=3"></script>
+<script src="src/ar/companion.js?v=5"></script>
 <script src="src/ar/hand-pet.js?v=4"></script>
 <script src="src/game/items.js?v=6"></script>
 <script src="src/game/regions.js"></script>
@@ -511,6 +533,7 @@ function setDynamicShadows(v){
 function setArOcclusionMode(mode){
  arOcclusionMode=mode==="native"?"native":"off";
  try{localStorage.setItem("pkar:arOccMode",arOcclusionMode)}catch(_){}
+ if(arOcclusionMode!=="native"&&handPet)handPet.stop();
 }
 const S={
  "sprite.scale":3,"sprite.x":0,"sprite.lift":0,
@@ -1737,6 +1760,7 @@ async function startAR(){
    return;
   }
   if(placed&&!battleActive){
+   if(arCompanion&&arCompanion.isTouchPetActive&&arCompanion.isTouchPetActive())return;
    if(wildBush&&wildBush.isActive()){
     const res=wildBush.tryTap({isXRSelect:true});
     if(res.handled){
@@ -1925,14 +1949,16 @@ async function init(){
   isMoving:()=>followMoveAnim.active,
   moveTo:startCompanionMove,
   menuEl:$("arPetMenu"),
+  petLayerEl:$("arPetLayer"),
   toast:(t)=>arMsg(t),
+  canUseHandIRL:()=>Boolean(arOcclusionMode==="native"&&depthReady&&lastDepthInfo),
   onStartHandPet:handPet?()=>handPet.toggle():null,
   onInventoryChanged:()=>{ if(onboardingUI)onboardingUI.refreshTrainerBar(); }
  });
  battleUI=BattleUI.initBattleUI({
   onStart: async (playerMon, wildMon) => {
    if(wildBush)wildBush.clear();
-   if(arCompanion)arCompanion.closeMenu();
+   if(arCompanion){arCompanion.closeMenu();arCompanion.stopTouchPetMode();}
    if(handPet)handPet.stop();
    const bHud=$("arBushHud"); if(bHud)bHud.hidden=true;
    battleActive=true;
