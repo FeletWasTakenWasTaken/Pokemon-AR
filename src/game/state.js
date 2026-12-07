@@ -179,10 +179,32 @@
     return randInt(minLv, maxWild);
   }
 
-  async function rollWildPokemon() {
+  const SESSION_START_MS = Date.now();
+
+  function computeRarityScore(save) {
+    if (!save) return 0;
+    const party = Array.isArray(save.party) ? save.party : [];
+    const maxLv = party.length ? Math.max(...party.map((p) => p.level || 5)) : 5;
+    const caught = (save.pokedex && Array.isArray(save.pokedex.caught)) ? save.pokedex.caught.length : 1;
+    const sessionMins = Math.max(0, (Date.now() - SESSION_START_MS) / 60000);
+    const saveAgeMins = save.startedAt ? Math.max(0, (Date.now() - Date.parse(save.startedAt)) / 60000) : 0;
+    const lvScore = Math.min(0.45, Math.max(0, (maxLv - 5) / 30) * 0.45);
+    const dexScore = Math.min(0.25, Math.max(0, (caught - 1) / 18) * 0.25);
+    // Playtime gradually unlocks rarer spawns over time (session + adventure age)
+    const timeScore = Math.min(0.30, (sessionMins / 12) * 0.20 + Math.min(0.10, (saveAgeMins / 60) * 0.10));
+    return Math.max(0, Math.min(1, lvScore + dexScore + timeScore));
+  }
+
+  async function rollWildPokemon(opts = {}) {
     const save = loadSave();
     if (!save) return null;
-    const enc = global.GameRegions.pickWeightedEncounter(save.regionId);
+    const rarityScore = typeof opts.rarityScore === "number" ? opts.rarityScore : computeRarityScore(save);
+    const enc = global.GameRegions.pickWeightedEncounter(save.regionId, {
+      rarityScore,
+      biome: opts.biome || null,
+      isNight: opts.isNight,
+      temperament: opts.temperament,
+    });
     if (!enc) return null;
     const wildLevel = scaledWildLevel(enc.level, save.party);
     const db = await global.PokemonDB.getPokemon(enc.id);
@@ -194,11 +216,20 @@
       level: wildLevel,
       moves,
     });
+    if (enc.temperament === "sleeping" && opts.applySleep !== false) {
+      wild.status = "SLP";
+      wild.sleepTurns = 2 + Math.floor(Math.random() * 2);
+    }
     if (!save.pokedex.seen.includes(wild.slug)) {
       save.pokedex.seen.push(wild.slug);
       writeSave(save);
     }
-    return { ...wild, routeName: enc.routeName };
+    return {
+      ...wild,
+      routeName: enc.routeName,
+      rarity: enc.rarity,
+      temperament: enc.temperament,
+    };
   }
 
   function addCaughtPokemon(wildMon) {
