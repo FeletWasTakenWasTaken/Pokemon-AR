@@ -7,7 +7,7 @@
 (function (global) {
   "use strict";
 
-  const TRIGGER_DIST_M = 1.75;
+  const TRIGGER_DIST_M = 3.6;
   const MIN_SPAWN_M = 2.0;
   const MAX_SPAWN_M = 3.0;
 

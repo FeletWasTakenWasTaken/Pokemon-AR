@@ -477,7 +477,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/ai.js"></script>
 <script src="src/battle/engine.js?v=6"></script>
 <script src="src/battle/vfx.js?v=11"></script>
-<script src="src/ar/wild-bush.js?v=1"></script>
+<script src="src/ar/wild-bush.js?v=2"></script>
 <script src="src/game/items.js?v=6"></script>
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=5"></script>
@@ -613,6 +613,8 @@ const battleFx={playerLunge:0,wildLunge:0,playerHit:0,wildHit:0};
 const BATTLE_DIST_M=2.0; // Distancia real en metros entre tu Pokémon y el Pokémon salvaje en AR
 const dropAnim={active:false,phase:"idle",t:0,y:0,vy:0,startY:0,squashT:0,squashAmt:0,landed:false};
 const allyDropAnim={active:false,phase:"idle",t:0,y:0,vy:0,startY:0,squashT:0,squashAmt:0};
+const allyMoveAnim={active:false,from:null,to:null,t:0,dur:1.0,hops:4};
+let pendingBushPos=null;
 const gridFade={active:false,t:0,dur:1.0};
 let arScaleMul=1; // 1.0 = escala 1:1 real según altura de pokemondb.net
 // Estimación métrica del terreno detectado en AR (1 unidad WebXR = 1 metro real calibrado por ARCore)
@@ -1271,6 +1273,26 @@ function onFrame(t,frame){
      if(u>=1){allyDropAnim.active=false;allyDropAnim.phase="idle"}
     }
    }
+   if(allyMoveAnim.active&&allyMoveAnim.from&&allyMoveAnim.to){
+    allyMoveAnim.t+=dt;
+    const mu=Math.min(1,allyMoveAnim.t/allyMoveAnim.dur);
+    const mEase=mu<.5?2*mu*mu:1-Math.pow(-2*mu+2,2)/2;
+    allyGrp.position.lerpVectors(allyMoveAnim.from,allyMoveAnim.to,mEase);
+    if(aFlt){
+     // Flotante: planea/vuela suavemente hasta ponerse enfrente tuyo
+     aExtraY+=Math.sin(mu*Math.PI)*.22;
+    }else{
+     // Terrestre: corre dando saltitos hasta ponerse enfrente tuyo
+     const hopArc=Math.abs(Math.sin(mu*Math.PI*allyMoveAnim.hops));
+     aExtraY+=hopArc*.22;
+     aSx=1-hopArc*.08;
+     aSy=1+hopArc*.09;
+    }
+    if(mu>=1){
+     allyMoveAnim.active=false;
+     allyGrp.position.copy(allyMoveAnim.to);
+    }
+   }
    const evoLift=vfxOut.allyEvoLiftY||0;
    aExtraY+=evoLift;
    const rSc=vfxOut.allyRecallScale??1;
@@ -1299,8 +1321,8 @@ function onFrame(t,frame){
      bHud.hidden=false;
      bHud.classList.toggle("ready",bInfo.inRange);
      bHud.textContent=bInfo.inRange
-      ? `🌿 ¡Estás cerca (${bInfo.dist.toFixed(1)} m)! Tocá el arbusto`
-      : `🌿 ${bInfo.arrow} ¡Algo se mueve! (${bInfo.dist.toFixed(1)} m) · Acercate`;
+      ? `🌿 ${bInfo.arrow} ¡Un arbusto se mueve! (${bInfo.dist.toFixed(1)} m) · Tocá el arbusto`
+      : `🌿 ${bInfo.arrow} Arbusto lejos (${bInfo.dist.toFixed(1)} m) · Acercate un poco`;
     }else{
      bHud.hidden=true;
     }
@@ -1371,9 +1393,10 @@ async function startAR(){
   if(placed&&!battleActive&&wildBush&&wildBush.isActive()){
    const res=wildBush.tryTap({isXRSelect:true});
    if(res.tooFar){
-    arMsg(`Estás muy lejos (${res.dist.toFixed(1)} m). ¡Acercate físicamente al arbusto!`);
+    arMsg(`Estás muy lejos (${res.dist.toFixed(1)} m). Acercate un poco y tocá el arbusto.`);
    }else if(res.triggered&&res.wildMon){
     const bHud=$("arBushHud"); if(bHud)bHud.hidden=true;
+    pendingBushPos=res.bushPos?res.bushPos.clone():null;
     if(window.BattleSFX)window.BattleSFX.buff();
     battleUI.startBattle(res.wildMon,"wild");
    }
@@ -1500,8 +1523,21 @@ async function init(){
    arUI.classList.add("in-battle");
    battleVFX.resetSpriteFx("wild");
    battleVFX.resetSpriteFx("player");
-   const anchor=(ses&&placed)?(allyGrp.visible?allyGrp.position.clone():grp.position.clone()):null;
-   // Si tu Pokémon ya está afuera en AR, cambiamos directo a su back sprite sin tirar Poké Ball
+   const prevMonPos=(ses&&placed)?(allyGrp.visible?allyGrp.position.clone():grp.position.clone()):null;
+   const bushPos=pendingBushPos?pendingBushPos.clone():null;
+   pendingBushPos=null;
+   allyMoveAnim.active=false;
+   let targetAllyPos=prevMonPos;
+   if(ses&&placed&&bushPos&&lastViewerPos){
+    // El Pokémon salvaje sale exactamente donde estaba el arbusto;
+    // tu Pokémon se ubica enfrente tuyo mirando al salvaje (y corre dando saltitos o volando si quedó atrás/lejos)
+    const dx=bushPos.x-lastViewerPos.x, dz=bushPos.z-lastViewerPos.z;
+    const dBush=Math.hypot(dx,dz)||1;
+    const ux=dx/dBush, uz=dz/dBush;
+    const allyAhead=Math.max(.65,Math.min(1.15,dBush-1.15));
+    targetAllyPos=new THREE.Vector3(lastViewerPos.x+ux*allyAhead, bushPos.y, lastViewerPos.z+uz*allyAhead);
+   }
+   // Si tu Pokémon ya está afuera en AR, cambiamos directo a su sprite sin tirar Poké Ball
    if(ses&&placed){
     grp.visible=false;
     const preBack=sheetCache.get(`${playerMon.id}|${playerMon.shiny?1:0}|back`);
@@ -1515,7 +1551,12 @@ async function init(){
      };
      allySheets.back=preBack; allySheets.front=preFront||null;
      applyAllySheet(preBack,"back");
-     positionBattleArena(anchor);
+     if(bushPos){
+      grp.position.copy(bushPos);
+      allyGrp.position.copy(prevMonPos||targetAllyPos);
+     }else{
+      positionBattleArena(prevMonPos);
+     }
      allyGrp.visible=true;
     }
    }
@@ -1524,7 +1565,24 @@ async function init(){
    if(ses){
     await safeSheet();
     if(placed){
-     positionBattleArena(anchor||allyGrp.position);
+     if(bushPos){
+      grp.position.copy(bushPos);
+      const startPos=prevMonPos||targetAllyPos;
+      const moveDist=startPos.distanceTo(targetAllyPos);
+      if(moveDist>0.35){
+       allyGrp.position.copy(startPos);
+       allyMoveAnim.from=startPos.clone();
+       allyMoveAnim.to=targetAllyPos.clone();
+       allyMoveAnim.t=0;
+       allyMoveAnim.dur=Math.max(.75,Math.min(1.45,moveDist*.45));
+       allyMoveAnim.hops=Math.max(3,Math.round(moveDist*2.4));
+       allyMoveAnim.active=true;
+      }else{
+       allyGrp.position.copy(targetAllyPos);
+      }
+     }else{
+      positionBattleArena(prevMonPos||allyGrp.position);
+     }
      grp.visible=true;
      allyGrp.visible=Boolean(allyTex);
     }
@@ -1686,7 +1744,7 @@ async function init(){
      playerPos: lastViewerPos,
     });
     if(ok){
-     arMsg("🌿 ¡Un arbusto se mueve cerca! Acercate físicamente y tocalo.");
+     arMsg("🌿 ¡Un arbusto se mueve cerca! Miralo y tocalo en la pantalla.");
     }
     return;
    }
