@@ -1,26 +1,16 @@
 /**
  * Lightweight 60 FPS IRL Hand-Petting (Branch: Wild).
- * Supports TWO zero-ML modes (zero framerate drops!):
- * 1. Native Depth API (`depthInfo.getDepthInMeters`) on devices with ARCore Depth.
- * 2. Simulated RGB mode (tiny 24×18 GPU downsample + YCbCr skin-tone & motion check
- *    over the Pokémon's head) for phones without hardware depth sensors!
+ * - With ARCore Depth (`depth-sensing`): checks if your hand is physically in front of the Pokémon's head.
+ * - Without Depth sensor: runs INSIDE the fresh WebXR `camera-access` frame (zero expired texture bugs!)
+ *   using a tiny 16×12 motion + coverage detector over the center view when you wave your hand over the Pokémon.
  *
  * Self-contained: delete this file and its <script> tag to remove completely.
  */
 (function (global) {
   "use strict";
 
-  const SIM_W = 24;
-  const SIM_H = 18;
-  const SIM_SAMPLE_MS = 90; // ~11 FPS sobre solo 432 píxeles = 0 impacto en FPS
-
-  function isSkinPixel(r, g, b) {
-    // Filtro YCbCr estándar para tonos de piel humana bajo iluminación variada
-    const y  =  0.299 * r + 0.587 * g + 0.114 * b;
-    const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
-    const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-    return y > 45 && cb >= 75 && cb <= 130 && cr >= 131 && cr <= 178;
-  }
+  const SIM_W = 16;
+  const SIM_H = 12;
 
   function createHandPetController(env) {
     let active = false;
@@ -28,11 +18,11 @@
     let lastTriggerAt = 0;
     let lastHudTxt = "";
 
-    // Recursos ultra chicos (24×18) para el modo simulado sin sensor Depth
+    // Buffer diminuto (16×12 = 192 píxeles) leído SOLO en el frame fresco de camera-access
     let simRT = null;
     let simBuf = null;
-    let prevHeadLuma = null;
-    let lastSimAt = 0;
+    let prevLuma = null;
+    let waveEnergy = 0;
 
     function setHud(text, showClose = true) {
       const el = env.hudEl;
@@ -70,43 +60,38 @@
       const hasDepth = env.hasDepth && env.hasDepth();
       const hasCam = env.hasCamera && env.hasCamera();
       if (!hasDepth && !hasCam) {
-        env.toast("Tu navegador no habilitó ni Depth ni cámara WebXR. Usá el botón clásico Acariciar.");
+        env.toast("Tu dispositivo no habilitó cámara/profundidad WebXR. Usá el botón Acariciar.");
         return;
       }
       active = true;
       overHeadSec = 0;
-      prevHeadLuma = null;
-      const modeLbl = hasDepth ? "Depth" : "Simulado";
-      setHud(`🤚 (${modeLbl}) Pasá tu mano frente a la cabeza de tu Pokémon`);
+      waveEnergy = 0;
+      prevLuma = null;
+      const modeLbl = hasDepth ? "Depth" : "Movimiento";
+      setHud(`🤚 (${modeLbl}) Pasá tu mano frente al Pokémon y movela para acariciarlo`);
     }
 
     function stop() {
       active = false;
       overHeadSec = 0;
-      prevHeadLuma = null;
+      waveEnergy = 0;
+      prevLuma = null;
       setHud("");
     }
 
-    function detectViaDepth(depthInfo, headProj, monDist) {
-      const offsets = [
-        [0, 0], [-0.045, 0], [0.045, 0], [0, -0.04], [0, 0.04],
-      ];
-      let hits = 0;
-      for (const [ox, oy] of offsets) {
-        const u = headProj.x + ox;
-        const v = headProj.y + oy;
-        if (u < 0.02 || u > 0.98 || v < 0.02 || v > 0.98) continue;
-        try {
-          const d = depthInfo.getDepthInMeters(u, v);
-          if (d > 0.12 && d < monDist - 0.12) hits++;
-        } catch (_) {}
+    // Llamado en el frame EXACTO donde camTex está fresco (dentro de sampleXRCamera)
+    function onFreshCameraFrame(R, camSc, camCam, headProj, monDist) {
+      if (!active) return;
+      if (env.hasDepth && env.hasDepth()) return; // Si hay Depth nativo, usa updateDepth
+      if (!headProj || !headProj.inFront || monDist > 2.4) {
+        prevLuma = null;
+        waveEnergy = 0;
+        setHud(monDist > 2.4 ? `🤚 Acercate un poco (${monDist.toFixed(1)} m)` : "🤚 Apuntá a tu Pokémon");
+        return;
       }
-      return hits >= 2;
-    }
 
-    function detectViaSimulatedCam(R, camSc, camCam, headProj) {
       ensureSimBuffers();
-      if (!simRT || !simBuf || !R || !camSc || !camCam) return false;
+      if (!simRT || !simBuf || !R || !camSc || !camCam) return;
       const prevXr = R.xr.enabled;
       const prevRt = R.getRenderTarget();
       try {
@@ -119,41 +104,46 @@
       } catch (_) {
         R.setRenderTarget(prevRt);
         R.xr.enabled = prevXr;
-        return false;
+        return;
       }
 
-      // Muestrear ventana 5×5 alrededor de la cabeza proyectada (WebGL y=0 es abajo -> invertimos headProj.y)
-      const cx = Math.max(2, Math.min(SIM_W - 3, Math.round(headProj.x * (SIM_W - 1))));
-      const cy = Math.max(2, Math.min(SIM_H - 3, Math.round((1 - headProj.y) * (SIM_H - 1))));
-      let skinCount = 0;
-      let motionSum = 0;
-      let total = 0;
-      const curLuma = new Float32Array(25);
-      let k = 0;
-      for (let dy = -2; dy <= 2; dy++) {
-        for (let dx = -2; dx <= 2; dx++) {
-          const idx = ((cy + dy) * SIM_W + (cx + dx)) * 4;
-          const r = simBuf[idx], g = simBuf[idx + 1], b = simBuf[idx + 2];
-          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-          curLuma[k] = luma;
-          if (prevHeadLuma) motionSum += Math.abs(luma - prevHeadLuma[k]);
-          if (isSkinPixel(r, g, b)) skinCount++;
-          total++;
-          k++;
+      // Medir movimiento en la zona central (funciona sin importar rotación de cámara ni tono de piel)
+      const curLuma = new Float32Array(SIM_W * SIM_H);
+      let diffSum = 0;
+      let count = 0;
+      for (let y = 2; y < SIM_H - 2; y++) {
+        for (let x = 3; x < SIM_W - 3; x++) {
+          const i = y * SIM_W + x;
+          const o = i * 4;
+          const l = 0.299 * simBuf[o] + 0.587 * simBuf[o + 1] + 0.114 * simBuf[o + 2];
+          curLuma[i] = l;
+          if (prevLuma) diffSum += Math.abs(l - prevLuma[i]);
+          count++;
         }
       }
-      prevHeadLuma = curLuma;
-      const avgMotion = total ? motionSum / total : 0;
-      // Detecta mano si hay píxeles de piel sobre la cabeza (>= 28%) O movimiento fuerte + algo de piel (>= 12%)
-      const skinRatio = skinCount / Math.max(1, total);
-      return skinRatio >= 0.28 || (skinRatio >= 0.12 && avgMotion >= 10);
+      prevLuma = curLuma;
+      const avgDiff = count ? diffSum / count : 0;
+
+      const now = performance.now();
+      // Movimiento claro de mano pasando por el centro (umbral 14..90 en luminancia 0..255)
+      if (avgDiff >= 14) {
+        waveEnergy += Math.min(2.0, avgDiff / 18);
+        setHud("💖 ¡Acariciando! Seguí moviendo la mano…");
+        if (waveEnergy >= 2.6 && now - lastTriggerAt >= 1800) {
+          lastTriggerAt = now;
+          waveEnergy = 0;
+          if (typeof env.onPetDetected === "function") env.onPetDetected();
+        }
+      } else {
+        waveEnergy = Math.max(0, waveEnergy - 0.65);
+        setHud("🤚 Mantené quieto el celular y mové tu mano frente al Pokémon");
+      }
     }
 
-    function update(dt, { depthInfo, R, camSc, camCam, headProj, monDist }) {
-      if (!active) return;
+    function updateDepth(dt, depthInfo, headProj, monDist) {
+      if (!active || !depthInfo || typeof depthInfo.getDepthInMeters !== "function") return;
       if (!headProj || !headProj.inFront) {
         overHeadSec = Math.max(0, overHeadSec - dt * 2);
-        prevHeadLuma = null;
         setHud("🤚 Apuntá a tu Pokémon para acariciarlo");
         return;
       }
@@ -162,19 +152,19 @@
         setHud(`🤚 Acercate un poco más (${monDist.toFixed(1)} m) para acariciarlo`);
         return;
       }
-
-      const now = performance.now();
-      let handPresent = false;
-      if (depthInfo && typeof depthInfo.getDepthInMeters === "function") {
-        handPresent = detectViaDepth(depthInfo, headProj, monDist);
-      } else {
-        if (now - lastSimAt < SIM_SAMPLE_MS) return;
-        lastSimAt = now;
-        handPresent = detectViaSimulatedCam(R, camSc, camCam, headProj);
+      const offsets = [[0, 0], [-0.045, 0], [0.045, 0], [0, -0.04], [0, 0.04]];
+      let hits = 0;
+      for (const [ox, oy] of offsets) {
+        const u = headProj.x + ox, v = headProj.y + oy;
+        if (u < 0.02 || u > 0.98 || v < 0.02 || v > 0.98) continue;
+        try {
+          const d = depthInfo.getDepthInMeters(u, v);
+          if (d > 0.12 && d < monDist - 0.12) hits++;
+        } catch (_) {}
       }
-
-      if (handPresent) {
-        overHeadSec += depthInfo ? dt : (SIM_SAMPLE_MS / 1000);
+      const now = performance.now();
+      if (hits >= 2) {
+        overHeadSec += dt;
         setHud("💖 ¡Acariciando! Seguí moviendo tu mano sobre su cabeza…");
         if (overHeadSec >= 0.42 && now - lastTriggerAt >= 1800) {
           lastTriggerAt = now;
@@ -191,11 +181,11 @@
       start,
       stop,
       toggle() { if (active) stop(); else start(); },
-      update,
+      onFreshCameraFrame,
+      updateDepth,
       isActive: () => active,
-      isSkinPixel,
     };
   }
 
-  global.ARHandPet = { createHandPetController, isSkinPixel };
+  global.ARHandPet = { createHandPetController };
 })(window);

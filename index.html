@@ -491,25 +491,25 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/vfx.js?v=12"></script>
 <script src="src/ar/wild-bush.js?v=2"></script>
 <script src="src/ar/companion.js?v=3"></script>
-<script src="src/ar/hand-pet.js?v=3"></script>
+<script src="src/ar/hand-pet.js?v=4"></script>
 <script src="src/game/items.js?v=6"></script>
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=6"></script>
 <script src="src/ui/battle-ui.js?v=14"></script>
-<script src="src/ui/onboarding.js?v=20"></script>
+<script src="src/ui/onboarding.js?v=21"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
 const img=$("img"), shadow=$("shadow"), shadowImg=$("shadowImg"), spriteEl=$("sprite");
 const allyImg=$("allyImg"), allyShadow=$("allyShadow"), allyShadowImg=$("allyShadowImg"), allySpriteEl=$("allySprite"), stageEl=$("stage");
 let dynShadows=(()=>{try{return localStorage.getItem("pkar:dynShadow")!=="0"}catch(_){return true}})();
-let arOcclusionMode=(()=>{try{const v=localStorage.getItem("pkar:arOccMode");return (v==="native"||v==="simulated"||v==="off")?v:"simulated"}catch(_){return "simulated"}})();
+let arOcclusionMode=(()=>{try{const v=localStorage.getItem("pkar:arOccMode");return v==="native"?"native":"off"}catch(_){return "off"}})();
 function setDynamicShadows(v){
  dynShadows=Boolean(v);
  try{localStorage.setItem("pkar:dynShadow",dynShadows?"1":"0")}catch(_){}
  render(); renderAlly();
 }
 function setArOcclusionMode(mode){
- arOcclusionMode=(mode==="native"||mode==="simulated"||mode==="off")?mode:"simulated";
+ arOcclusionMode=mode==="native"?"native":"off";
  try{localStorage.setItem("pkar:arOccMode",arOcclusionMode)}catch(_){}
 }
 const S={
@@ -755,9 +755,7 @@ function initGL(){
    uDepthMap:{value:null},
    uDepthOn:{value:0},
    uDepthMat:{value:depthMat4},
-   uRawToMeters:{value:0.001},
-   uCamMap:{value:null},
-   uSimOcc:{value:0}
+   uRawToMeters:{value:0.001}
   },
   vertexShader:`
    varying vec2 vUv;
@@ -772,11 +770,11 @@ function initGL(){
     gl_Position=clip;
    }`,
   fragmentShader:`
-   uniform sampler2D tMap,uDepthMap,uCamMap;
+   uniform sampler2D tMap,uDepthMap;
    uniform vec2 uFrame,uTexel;
    uniform vec3 uTL,uTR,uBL,uBR,uTintColor,uRimColor;
    uniform mat4 uDepthMat;
-   uniform float uFlash,uClipY,uTintAmt,uBacklight,uDepthOn,uRawToMeters,uSimOcc;
+   uniform float uFlash,uClipY,uTintAmt,uBacklight,uDepthOn,uRawToMeters;
    varying vec2 vUv,vScreenUv;
    varying float vViewDepth;
    float aAt(vec2 uv){
@@ -795,13 +793,6 @@ function initGL(){
       float realD=(dt.r*255.0+dt.a*255.0*256.0)*uRawToMeters;
       if(realD>0.12&&realD<vViewDepth-0.06)discard;
      }
-    }else if(uSimOcc>0.5&&vViewDepth>0.35){
-     // Oclusión AR Simulada (60 FPS sin sensor Depth): detecta tu mano/piel en YCbCr sobre la cámara RGB
-     vec3 camC=texture2D(uCamMap,vScreenUv).rgb*255.0;
-     float cy=0.299*camC.r+0.587*camC.g+0.114*camC.b;
-     float cb=128.0-0.168736*camC.r-0.331264*camC.g+0.5*camC.b;
-     float cr=128.0+0.5*camC.r-0.418688*camC.g-0.081312*camC.b;
-     if(cy>45.0&&cb>=77.0&&cb<=127.0&&cr>=133.0&&cr<=174.0)discard;
     }
     vec3 topC=mix(uTL,uTR,vUv.x);
     vec3 botC=mix(uBL,uBR,vUv.x);
@@ -1255,6 +1246,16 @@ function sampleXRCamera(frame,vp){
   R.setRenderTarget(camRT);
   R.render(camSc,camCam);
   R.readRenderTargetPixels(camRT,0,0,4,4,camBuf);
+  // Si el modo Mano IRL está activo sin sensor Depth, leemos su buffer 16×12 en este MISMO frame fresco
+  if(placed&&!battleActive&&handPet&&handPet.isActive()&&lastViewerPos){
+   const xrCam=R.xr.getCamera(cam3);
+   const monH=(current.heightMeters||PokemonDB.DEFAULT_HEIGHT_M)*terrainEst.meterWorldUnit*arScaleMul;
+   const hp=new THREE.Vector3(grp.position.x,grp.position.y+monH*.78,grp.position.z);
+   hp.project(xrCam);
+   const hProj={x:(hp.x+1)*.5,y:(1-hp.y)*.5,inFront:hp.z>=-1&&hp.z<=1};
+   const dMon=Math.hypot(grp.position.x-lastViewerPos.x,grp.position.z-lastViewerPos.z);
+   handPet.onFreshCameraFrame(R,camSc,camCam,hProj,dMon);
+  }
   R.setRenderTarget(prevRt);
   R.xr.enabled=prevXr;
   let a=0;
@@ -1437,13 +1438,13 @@ function onFrame(t,frame){
   }
   const compOut=arCompanion?arCompanion.update(dt,lastViewerPos,R.xr.getCamera(cam3),battleActive):{happyHopY:0};
   if(!battleActive&&compOut.happyHopY)extraY+=compOut.happyHopY;
-  if(!battleActive&&handPet&&handPet.isActive()&&lastViewerPos){
+  if(!battleActive&&handPet&&handPet.isActive()&&lastDepthInfo&&lastViewerPos){
    const xrCam=R.xr.getCamera(cam3);
    const headPos=new THREE.Vector3(grp.position.x,grp.position.y+extraY+targetHeightM*.78,grp.position.z);
    headPos.project(xrCam);
    const headProj={x:(headPos.x+1)*.5,y:(1-headPos.y)*.5,inFront:headPos.z>=-1&&headPos.z<=1};
    const dMon=Math.hypot(grp.position.x-lastViewerPos.x,grp.position.z-lastViewerPos.z);
-   handPet.update(dt,{depthInfo:lastDepthInfo,R,camSc,camCam,headProj,monDist:dMon});
+   handPet.updateDepth(dt,lastDepthInfo,headProj,dMon);
   }
   if(!battleActive&&followMoveAnim.active&&followMoveAnim.from&&followMoveAnim.to){
    followMoveAnim.t+=dt;
@@ -1516,12 +1517,9 @@ function onFrame(t,frame){
   spr.material.uniforms.uRimColor.value.setRGB(camRimRGB[0],camRimRGB[1],camRimRGB[2]);
   spr.material.uniforms.uTexel.value.set(1.6/Math.max(16,pw),1.6/Math.max(16,ph));
   const useDepth=(arOcclusionMode==="native"&&depthReady&&depthTex)?1:0;
-  const useSimOcc=(!useDepth&&arOcclusionMode==="simulated"&&!camSampleBad&&camThreeTex)?1:0;
   spr.material.uniforms.uDepthMap.value=depthTex;
   spr.material.uniforms.uDepthOn.value=useDepth;
   spr.material.uniforms.uRawToMeters.value=depthRawToMeters;
-  spr.material.uniforms.uCamMap.value=camThreeTex;
-  spr.material.uniforms.uSimOcc.value=useSimOcc;
   const shFactor=extraY>0?1/(1+extraY*(flt?.65:1.1)):1;
   const sw=visW*.85*S["shadow.sx"]*shFactor*(1-wClip)*wCapSc;
   const shOp=S["shadow.op"]*(extraY>0?Math.max(.32,shFactor):1)*(1-wClip)*wCapSc;
@@ -1614,8 +1612,6 @@ function onFrame(t,frame){
    allySpr.material.uniforms.uDepthMap.value=depthTex;
    allySpr.material.uniforms.uDepthOn.value=useDepth;
    allySpr.material.uniforms.uRawToMeters.value=depthRawToMeters;
-   allySpr.material.uniforms.uCamMap.value=camThreeTex;
-   allySpr.material.uniforms.uSimOcc.value=useSimOcc;
    const aShF=aExtraY>0?1/(1+aExtraY*(aFlt?.65:1.1)):1;
    const aSw=aVisW*.85*S["shadow.sx"]*aShF*(1-aClip)*rSc;
    const aShOp=S["shadow.op"]*(aExtraY>0?Math.max(.32,aShF):1)*(1-aClip)*rSc;
