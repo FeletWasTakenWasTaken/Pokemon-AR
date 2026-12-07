@@ -564,7 +564,7 @@
         </div>
         <div class="bw-sum-meta">
           <div>Altura: <b>${(mon.heightMeters || 0.7).toFixed(1)} m</b> · Peso: <b>${mon.weightKg ?? 15} kg</b></div>
-          <div style="color:var(--mut)">Naturaleza / IVs activos · Stats escalan por nivel</div>
+          <div>❤️ Amistad: <b>${typeof mon.friendship === "number" ? mon.friendship : 70}/255</b> ${(typeof mon.friendship === "number" ? mon.friendship : 70) >= 160 ? "✨" : ""}</div>
         </div>
       `;
 

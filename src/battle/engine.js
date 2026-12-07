@@ -8,7 +8,8 @@
 
   const MOVES_URL = "data/moves.json";
   const LEARNSETS_URL = "data/learnsets.json?v=2";
-  const EVOLUTIONS_URL = "data/evolutions.json";
+  const EVOLUTIONS_URL = "data/evolutions.json?v=2";
+  const FRIENDSHIP_EVO_THRESHOLD = 160; // Umbral oficial moderno (Gen 8–9)
 
   let movesDb = null;
   let learnsetsDb = null;
@@ -467,12 +468,41 @@
     return result;
   }
 
-  function getPendingEvolution(mon) {
+  function isDaytime(date = new Date()) {
+    const h = date.getHours();
+    return h >= 6 && h < 20;
+  }
+
+  function getPendingEvolution(mon, now = new Date()) {
     if (!mon || !evolutionsDb) return null;
     const list = evolutionsDb[String(mon.slug || mon.id || "").toLowerCase()];
     if (!Array.isArray(list) || !list.length) return null;
-    const eligible = list.filter((e) => mon.level >= e.level);
-    return eligible.length ? eligible[0] : null;
+    const day = isDaytime(now);
+    const fr = typeof mon.friendship === "number" ? mon.friendship : 70;
+    const hasFairyMove = (mon.moves || []).some((m) => {
+      if (!m) return false;
+      const t = typeof m === "string" ? (movesDb && movesDb[normalizeMoveSlug(m)] && movesDb[normalizeMoveSlug(m)].type) : m.type;
+      return String(t || "").toLowerCase() === "fairy";
+    });
+
+    for (const e of list) {
+      const txt = String(e.text || "").toLowerCase();
+      const needsFriendship = /friendship|affection/.test(txt);
+      const needsDay = /daytime/.test(txt);
+      const needsNight = /nighttime/.test(txt);
+      const needsFairy = /fairy-type move/.test(txt);
+
+      if (needsFriendship) {
+        if (fr < FRIENDSHIP_EVO_THRESHOLD) continue;
+      } else {
+        if (mon.level < (e.level || 100)) continue;
+      }
+      if (needsDay && !day) continue;
+      if (needsNight && day) continue;
+      if (needsFairy && !hasFairyMove) continue;
+      return e;
+    }
+    return null;
   }
 
   async function evolvePokemon(mon, targetSlug) {
@@ -513,6 +543,7 @@
       playerMon.stats = newStats;
       playerMon.maxHp = newStats.hp;
       playerMon.hp = Math.min(playerMon.maxHp, playerMon.hp + Math.max(1, newStats.hp - prevMax));
+      playerMon.friendship = Math.min(255, (typeof playerMon.friendship === "number" ? playerMon.friendship : 70) + 3);
       leveledUp.push(playerMon.level);
       const learned = getNewMovesAtLevel(playerMon.slug, playerMon.level, [
         ...(playerMon.moves || []),
@@ -532,6 +563,8 @@
     getNewMovesAtLevel,
     getPendingEvolution,
     evolvePokemon,
+    isDaytime,
+    FRIENDSHIP_EVO_THRESHOLD,
     ensureBattleFields,
     resetVolatiles,
     getEffectivePower,

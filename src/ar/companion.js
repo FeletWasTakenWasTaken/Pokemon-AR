@@ -134,6 +134,10 @@
     let forageState = null; // { waypoints: Vec3[], idx: 0, waitT: 0, mon }
     let happyHopT = 0;
     let followCheckT = 0;
+    let lastWalkPos = null;
+    let walkDistAccum = 0;
+    const WALK_METERS_PER_TICK = 8.0;
+    const WALK_FRIENDSHIP_GAIN = 2;
     let lastProj = { x: 0.5, y: 0.5, inFront: false };
 
     function ensureTex() {
@@ -428,18 +432,45 @@
       }
 
       // 2. Modo Seguirte continuo: si caminás más de 1.5 m lejos, viene saltando/volando hacia vos
-      if (followContinuous && !forageState && !env.isMoving()) {
-        followCheckT -= dt;
-        if (followCheckT <= 0) {
-          followCheckT = 0.35;
-          const dx = grp.position.x - camPos.x, dz = grp.position.z - camPos.z;
-          const dist = Math.hypot(dx, dz);
-          if (dist > 1.55) {
-            const nx = dx / dist, nz = dz / dist;
-            const dest = new THREE.Vector3(camPos.x + nx * 1.0, grp.position.y, camPos.z + nz * 1.0);
-            env.moveTo(dest);
+      // y suma amistad pasiva (+2 cada 8 metros reales caminados)
+      if (followContinuous && !forageState) {
+        if (lastWalkPos) {
+          const step = Math.hypot(camPos.x - lastWalkPos.x, camPos.z - lastWalkPos.z);
+          // Filtro anti-jitter SLAM: solo cuenta pasos reales entre 8 cm y 1.5 m
+          if (step >= 0.08 && step <= 1.5) {
+            walkDistAccum += step;
+            lastWalkPos.set(camPos.x, camPos.y, camPos.z);
+            if (walkDistAccum >= WALK_METERS_PER_TICK) {
+              walkDistAccum -= WALK_METERS_PER_TICK;
+              const mon = getLeadMon();
+              if (mon && (mon.friendship || 70) < 255) {
+                const nextFr = global.GameState.addFriendship(mon.uid, WALK_FRIENDSHIP_GAIN);
+                spawnHearts3D(grp.position, env.getMonHeight());
+                env.toast(`❤️ A ${mon.name} le encanta caminar con vos (+${WALK_FRIENDSHIP_GAIN} amistad · ${nextFr}/255)`);
+              }
+            }
+          } else if (step > 1.5) {
+            lastWalkPos.set(camPos.x, camPos.y, camPos.z);
+          }
+        } else {
+          lastWalkPos = new THREE.Vector3(camPos.x, camPos.y, camPos.z);
+        }
+
+        if (!env.isMoving()) {
+          followCheckT -= dt;
+          if (followCheckT <= 0) {
+            followCheckT = 0.35;
+            const dx = grp.position.x - camPos.x, dz = grp.position.z - camPos.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist > 1.55) {
+              const nx = dx / dist, nz = dz / dist;
+              const dest = new THREE.Vector3(camPos.x + nx * 1.0, grp.position.y, camPos.z + nz * 1.0);
+              env.moveTo(dest);
+            }
           }
         }
+      } else {
+        lastWalkPos = null;
       }
 
       return { happyHopY };
@@ -449,6 +480,8 @@
       closeMenu();
       followContinuous = false;
       forageState = null;
+      lastWalkPos = null;
+      walkDistAccum = 0;
       const sc3 = env.getScene();
       for (const it of fxList) {
         if (sc3) sc3.remove(it.m);
