@@ -110,7 +110,7 @@
       name: "Unova / Teselia",
       games: "Negro / Blanco",
       routeName: "Ruta 1 · Ruta 2 · Ruta 3",
-      accent: "#a855f7",
+      accent: "#22d3ee",
       starters: [
         { id: "snivy", name: "Snivy", type: "grass", moves: ["Tackle", "Leer", "Vine Whip"] },
         { id: "tepig", name: "Tepig", type: "fire", moves: ["Tackle", "Tail Whip", "Ember"] },

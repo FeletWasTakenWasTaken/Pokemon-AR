@@ -142,8 +142,8 @@
           btn.className = "move-btn";
           btn.style.setProperty("--mv-col", mt.color);
           btn.innerHTML = `
-            <div class="mv-top"><b>Olvidar ${mv.name}</b><span class="type-pill" style="background:${mt.color}">${mt.label}</span></div>
-            <div class="mv-sub"><span>${mv.power ? "Pow " + mv.power : "Estado"}</span><span>PP ${mv.pp}/${mv.maxPp}</span></div>
+            <div class="mv-top"><b class="mv-name">Olvidar ${mv.name}</b><span class="mv-pow">${mv.power ? mv.power : "—"}</span></div>
+            <div class="mv-sub"><span class="type-pill" style="background:${mt.color}">${mt.label}</span><span class="mv-pp">PP ${mv.pp}/${mv.maxPp}</span></div>
           `;
           btn.addEventListener("beforexrselect", (e) => e.preventDefault());
           btn.onclick = () => {
@@ -360,16 +360,16 @@
       movesGrid.innerHTML = "";
       for (const mv of playerMon.moves) {
         const tm = global.TypeChart.getTypeMeta(mv.type);
-        const catLbl = mv.cat === "physical" ? "Fís" : mv.cat === "special" ? "Esp" : "Est";
-        const pwrLbl = mv.power ? `Pow ${mv.power}` : "Estado";
+        const catLbl = mv.cat === "physical" ? "FÍS" : mv.cat === "special" ? "ESP" : "EST";
+        const pwrLbl = mv.power ? `${mv.power} ${catLbl}` : catLbl;
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "move-btn";
         btn.style.setProperty("--mv-col", tm.color);
         btn.disabled = mv.pp <= 0;
         btn.innerHTML = `
-          <div class="mv-top"><b>${mv.name}</b><span class="type-pill" style="background:${tm.color}">${tm.label}</span></div>
-          <div class="mv-sub"><span>${catLbl} · ${pwrLbl}</span><span>PP ${mv.pp}/${mv.maxPp}</span></div>
+          <div class="mv-top"><b class="mv-name">${mv.name}</b><span class="mv-pow">${pwrLbl}</span></div>
+          <div class="mv-sub"><span class="type-pill" style="background:${tm.color}">${tm.label}</span><span class="mv-pp">PP ${mv.pp}/${mv.maxPp}</span></div>
         `;
         btn.addEventListener("beforexrselect", (e) => e.preventDefault());
         btn.onclick = () => onPlayerMove(mv);

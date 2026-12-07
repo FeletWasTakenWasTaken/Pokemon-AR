@@ -1,0 +1,8 @@
+# Agent skills & local tooling
+.agents/
+skills-lock.json
+.taste-skill/
+
+# Playwright CLI output & local config
+.playwright/
+.playwright-cli/

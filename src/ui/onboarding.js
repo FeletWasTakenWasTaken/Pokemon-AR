@@ -111,8 +111,18 @@
 
     const menuModal = document.getElementById("menuModal");
     const menuModalTitle = document.getElementById("menuModalTitle");
+    const menuModalBadge = document.getElementById("menuModalBadge");
     const menuModalBody = document.getElementById("menuModalBody");
     const closeMenuModalBtn = document.getElementById("closeMenuModalBtn");
+    const tbHpFill = document.getElementById("tbHpFill");
+
+    function setModalHeader(title, badgeText = "") {
+      menuModalTitle.textContent = title;
+      if (menuModalBadge) {
+        menuModalBadge.textContent = badgeText;
+        menuModalBadge.hidden = !badgeText;
+      }
+    }
 
     let pickedRegion = null;
     let pickedStarter = null;
@@ -242,8 +252,13 @@
       tbRegion.textContent = reg ? `${reg.name} · Gen ${reg.roman}` : save.regionId;
       tbRegion.style.borderColor = reg ? reg.accent : "var(--line)";
       tbLead.textContent = lead
-        ? `${lead.shiny ? "✨ " : ""}${lead.name} Nv.${lead.level} (${lead.hp}/${lead.maxHp} HP)`
+        ? `${lead.shiny ? "✨ " : ""}${lead.name} Nv.${lead.level} · ${lead.hp}/${lead.maxHp}`
         : "—";
+      if (tbHpFill && lead) {
+        const r = Math.max(0, Math.min(1, lead.hp / Math.max(1, lead.maxHp)));
+        tbHpFill.style.width = (r * 100).toFixed(0) + "%";
+        tbHpFill.style.background = r > 0.5 ? "#22c55e" : r > 0.2 ? "#f59e0b" : "#ef4444";
+      }
       const moneyTxt = global.GameItems.formatMoney(save.money || 0);
       const ballsHtml = `<img class="px-ico" src="assets/ui/icon-pokeball.png?v=4" alt="">${save.bag.pokeball || 0}`;
       if (tbMoney) tbMoney.textContent = moneyTxt;
@@ -275,7 +290,7 @@
     function openBagTargetPicker(it) {
       const save = global.GameState.loadSave();
       if (!save) return;
-      menuModalTitle.textContent = `Usar ${it.name} · Elegí Pokémon`;
+      setModalHeader(`Usar ${it.name}`, "Elegí Pokémon");
       menuModalBody.innerHTML = "";
       const backRow = document.createElement("div");
       backRow.className = "menu-actions";
@@ -344,7 +359,7 @@
     function openBagModal() {
       const save = global.GameState.loadSave();
       if (!save) return;
-      menuModalTitle.textContent = `Mochila · ${global.GameItems.formatMoney(save.money || 0)}`;
+      setModalHeader("Mochila", global.GameItems.formatMoney(save.money || 0));
       menuModalBody.innerHTML = "";
       let shown = 0;
       for (const it of global.GameItems.ITEMS) {
@@ -390,7 +405,7 @@
     function openShopModal() {
       const save = global.GameState.loadSave();
       if (!save) return;
-      menuModalTitle.textContent = `Tienda Pokémon · ${global.GameItems.formatMoney(save.money || 0)}`;
+      setModalHeader("Tienda Pokémon", global.GameItems.formatMoney(save.money || 0));
       menuModalBody.innerHTML = "";
       for (const it of global.GameItems.ITEMS) {
         const owned = save.bag[it.id] || 0;
@@ -401,8 +416,8 @@
         card.innerHTML = `
           <img class="item-ico" src="${it.icon}" alt="${it.name}">
           <div class="menu-item-info">
-            <b>${it.name} · ${global.GameItems.formatMoney(it.price)}</b>
-            <small>${it.desc} ${alreadyOwned ? "(Ya lo tenés)" : `(Tienes: ${owned})`}</small>
+            <div class="item-title-row"><b>${it.name}</b><span class="price-tag">${global.GameItems.formatMoney(it.price)}</span></div>
+            <small>${it.desc} ${alreadyOwned ? "· Ya lo tenés" : `· Tienes: ${owned}`}</small>
           </div>
           <div class="menu-actions"></div>
         `;
@@ -439,7 +454,7 @@
 
     function openPokemonSummaryModal(mon, activeTab = "stats") {
       if (!mon) return;
-      menuModalTitle.textContent = `Datos de ${mon.name}`;
+      setModalHeader(`Datos · ${mon.name}`, `Nv.${mon.level}`);
       menuModalBody.innerHTML = "";
 
       const wrap = document.createElement("div");
@@ -578,15 +593,16 @@
     function openPartyModal(selectedIdx = -1) {
       const save = global.GameState.loadSave();
       if (!save) return;
-      menuModalTitle.textContent = `Tu Equipo (${save.party.length}/6)`;
+      setModalHeader("Tu Equipo", `${save.party.length}/6`);
       menuModalBody.innerHTML = "";
 
       const healAllRow = document.createElement("div");
       healAllRow.className = "menu-actions";
       const healBtn = document.createElement("button");
       healBtn.type = "button";
-      healBtn.className = "on";
-      healBtn.textContent = "🏥 Curar equipo (Centro Pokémon)";
+      healBtn.className = "bw-accent-green";
+      healBtn.style.width = "100%";
+      healBtn.textContent = "Curar equipo (Centro Pokémon)";
       healBtn.onclick = () => {
         global.GameState.healParty();
         refreshTrainerBar();
@@ -839,7 +855,7 @@
       const seen = Array.from(new Set([...(save.pokedex.seen || []), ...(save.pokedex.caught || [])]));
       const caughtSet = new Set(save.pokedex.caught || []);
       const shinySet = new Set(save.pokedex.shinies || []);
-      menuModalTitle.textContent = `Pokédex · Vistos ${seen.length} · Atrapados ${caughtSet.size}`;
+      setModalHeader("Pokédex", `${caughtSet.size}/${seen.length}`);
       menuModalBody.innerHTML = "";
 
       const summary = document.createElement("div");
@@ -895,29 +911,29 @@
         ? "Nativa (usa sensor ARCore Depth para ocultar el sprite detrás de objetos reales)"
         : "Desactivada (recomendado si tu celular no tiene sensor Depth)";
 
-      menuModalTitle.textContent = "Configuración";
+      setModalHeader("Configuración", "Sistema");
       menuModalBody.innerHTML = `
-        <div class="menu-item-card" style="justify-content:space-between">
+        <div class="menu-item-card setting-row">
           <div class="menu-item-info">
             <b>Sombras dinámicas</b>
             <small>${dynOn ? "Silueta proyectada y difuminada según la luz" : "Óvalo clásico (ahorro de GPU)"}</small>
           </div>
           <div class="menu-actions">
-            <button type="button" id="toggleDynShdBtn" class="${dynOn ? "on" : ""}">${dynOn ? "Activadas" : "Desactivadas"}</button>
+            <button type="button" id="toggleDynShdBtn" class="${dynOn ? "bw-accent-cyan" : ""}">${dynOn ? "ON" : "OFF"}</button>
           </div>
         </div>
-        <div class="menu-item-card" style="justify-content:space-between">
+        <div class="menu-item-card setting-row">
           <div class="menu-item-info">
             <b>Oclusión AR (Depth)</b>
             <small>${occDesc}</small>
           </div>
-          <div class="menu-actions">
-            <button type="button" data-occ="native" class="${occMode === "native" ? "on" : ""}">Nativa</button>
+          <div class="menu-actions seg-group">
+            <button type="button" data-occ="native" class="${occMode === "native" ? "bw-accent-cyan" : ""}">Nativa</button>
             <button type="button" data-occ="off" class="${occMode === "off" ? "on" : ""}">Off</button>
           </div>
         </div>
         <div class="menu-item-card" style="flex-direction:column;align-items:stretch;gap:10px">
-          <div style="font-size:12px;font-weight:700">Audio</div>
+          <div style="font-size:12px;font-weight:700;color:var(--bw-cyan)">Audio</div>
           <label style="margin:0">
             Volumen SFX <b id="sfxVolLbl">${sfxPct}%</b>
             <input id="sfxVolRange" type="range" min="0" max="100" step="5" value="${sfxPct}">
@@ -928,13 +944,13 @@
           </label>
           <small style="color:var(--mut);font-size:10px">El volumen de música quedará guardado para futuras pistas.</small>
         </div>
-        <div class="menu-item-card" style="justify-content:space-between;margin-top:8px;border-color:rgba(239,68,68,.35)">
+        <div class="menu-item-card setting-row danger-card">
           <div class="menu-item-info">
             <b style="color:#fca5a5">Nueva partida</b>
             <small>Reinicia tu aventura desde cero</small>
           </div>
           <div class="menu-actions">
-            <button type="button" id="settingsNewGameBtn" style="color:#fca5a5;border-color:rgba(239,68,68,.45)">Reiniciar</button>
+            <button type="button" id="settingsNewGameBtn" class="bw-accent-danger">Reiniciar</button>
           </div>
         </div>
       `;
@@ -1011,7 +1027,7 @@
         openOnboarding();
         return;
       }
-      menuModalTitle.textContent = "Nueva partida";
+      setModalHeader("Nueva partida", "Atención");
       menuModalBody.innerHTML = `
         <div class="menu-item-card" style="flex-direction:column;align-items:stretch;gap:12px;border-color:rgba(239,68,68,.45)">
           <div style="font-size:12px;line-height:1.5;color:var(--ink)">
