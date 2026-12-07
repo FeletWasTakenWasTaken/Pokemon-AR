@@ -60,7 +60,7 @@
       const hasDepth = env.hasDepth && env.hasDepth();
       const hasCam = env.hasCamera && env.hasCamera();
       if (!hasDepth && !hasCam) {
-        env.toast("Tu dispositivo no habilitó cámara/profundidad WebXR. Usá el botón Acariciar.");
+        env.toast("WebXR depth sensor is not enabled on this device. Use the Pet button instead.");
         return;
       }
       active = true;
@@ -68,7 +68,7 @@
       waveEnergy = 0;
       prevLuma = null;
       const modeLbl = hasDepth ? "Depth" : "Movimiento";
-      setHud(`🤚 (${modeLbl}) Pasá tu mano frente al Pokémon y movela para acariciarlo`);
+      setHud(`🤚 (${modeLbl}) Wave your hand over your Pokémon to pet it`);
     }
 
     function stop() {
@@ -128,7 +128,7 @@
       // Movimiento claro de mano pasando por el centro (umbral 14..90 en luminancia 0..255)
       if (avgDiff >= 14) {
         waveEnergy += Math.min(2.0, avgDiff / 18);
-        setHud("💖 ¡Acariciando! Seguí moviendo la mano…");
+        setHud("💖 Petting! Keep moving your hand…");
         if (waveEnergy >= 2.6 && now - lastTriggerAt >= 1800) {
           lastTriggerAt = now;
           waveEnergy = 0;
@@ -144,12 +144,12 @@
       if (!active || !depthInfo || typeof depthInfo.getDepthInMeters !== "function") return;
       if (!headProj || !headProj.inFront) {
         overHeadSec = Math.max(0, overHeadSec - dt * 2);
-        setHud("🤚 Apuntá a tu Pokémon para acariciarlo");
+        setHud("🤚 Aim at your Pokémon to pet it");
         return;
       }
       if (monDist > 2.3) {
         overHeadSec = 0;
-        setHud(`🤚 Acercate un poco más (${monDist.toFixed(1)} m) para acariciarlo`);
+        setHud(`🤚 Move closer (${monDist.toFixed(1)} m) to pet it`);
         return;
       }
       const offsets = [[0, 0], [-0.045, 0], [0.045, 0], [0, -0.04], [0, 0.04]];
@@ -165,7 +165,7 @@
       const now = performance.now();
       if (hits >= 2) {
         overHeadSec += dt;
-        setHud("💖 ¡Acariciando! Seguí moviendo tu mano sobre su cabeza…");
+        setHud("💖 Petting! Keep rubbing over its head…");
         if (overHeadSec >= 0.42 && now - lastTriggerAt >= 1800) {
           lastTriggerAt = now;
           overHeadSec = 0;

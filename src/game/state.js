@@ -113,7 +113,7 @@
     });
     const save = {
       version: 1,
-      trainerName: (trainerName || "Entrenador").trim() || "Entrenador",
+      trainerName: (trainerName || "Trainer").trim() || "Trainer",
       regionId: region.id,
       startedAt: new Date().toISOString(),
       money: 1500,

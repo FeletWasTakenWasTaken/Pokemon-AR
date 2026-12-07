@@ -5,9 +5,9 @@
   "use strict";
 
   const TYPE_ES = {
-    grass: { label: "Planta", bg: "#22c55e" },
-    fire: { label: "Fuego", bg: "#f97316" },
-    water: { label: "Agua", bg: "#3b82f6" },
+    grass: { label: "Grass", bg: "#22c55e" },
+    fire: { label: "Fire", bg: "#f97316" },
+    water: { label: "Water", bg: "#3b82f6" },
   };
 
   // [canvasW, canvasH, opaqueH, bottomPad, ext] medidos directamente de Sprites/
@@ -111,18 +111,8 @@
 
     const menuModal = document.getElementById("menuModal");
     const menuModalTitle = document.getElementById("menuModalTitle");
-    const menuModalBadge = document.getElementById("menuModalBadge");
     const menuModalBody = document.getElementById("menuModalBody");
     const closeMenuModalBtn = document.getElementById("closeMenuModalBtn");
-    const tbHpFill = document.getElementById("tbHpFill");
-
-    function setModalHeader(title, badgeText = "") {
-      menuModalTitle.textContent = title;
-      if (menuModalBadge) {
-        menuModalBadge.textContent = badgeText;
-        menuModalBadge.hidden = !badgeText;
-      }
-    }
 
     let pickedRegion = null;
     let pickedStarter = null;
@@ -173,13 +163,13 @@
       pickedRegion = reg;
       pickedStarter = null;
       startAdvBtn.disabled = true;
-      startAdvBtn.textContent = "Elegí un Pokémon inicial";
+      startAdvBtn.textContent = "Choose a starter Pokémon";
       starterRegionTitle.innerHTML = `<span class="gen-pill" style="background:${reg.accent}">GEN ${reg.roman}</span> ${reg.name}`;
       const routeNames = reg.earlyRoutes
         .slice(0, 6)
         .map((e) => e.id.replace(/(^|-)([a-z])/g, (_, a, b) => a + b.toUpperCase()))
         .join(", ");
-      starterRoutePreview.textContent = `Primeros salvajes (${reg.routeName}): ${routeNames}…`;
+      starterRoutePreview.textContent = `Early wild Pokémon (${reg.routeName}): ${routeNames}…`;
 
       stepGen.hidden = true;
       stepStarter.hidden = false;
@@ -195,7 +185,7 @@
           <div class="starter-img-wrap"><img alt="${st.name}"></div>
           <div class="starter-name">${st.name}</div>
           <span class="type-pill" style="background:${tInfo.bg}">${tInfo.label}</span>
-          <div class="starter-meta" data-meta="${st.id}">Cargando datos…</div>
+          <div class="starter-meta" data-meta="${st.id}">Loading data…</div>
         `;
         loadStarterPreview(card.querySelector("img"), st.id, 64);
         card.onclick = () => {
@@ -204,7 +194,7 @@
             c.classList.toggle("picked", c.dataset.id === st.id);
           });
           startAdvBtn.disabled = false;
-          startAdvBtn.textContent = `¡Elegir a ${st.name} y empezar!`;
+          startAdvBtn.textContent = `Choose ${st.name} and start!`;
         };
         starterGrid.appendChild(card);
 
@@ -226,7 +216,7 @@
     startAdvBtn.onclick = async () => {
       if (!pickedRegion || !pickedStarter) return;
       startAdvBtn.disabled = true;
-      startAdvBtn.textContent = "Preparando partida…";
+      startAdvBtn.textContent = "Starting adventure…";
       const save = await global.GameState.startNewGame(
         pickedRegion.id,
         pickedStarter.id,
@@ -236,7 +226,7 @@
       refreshTrainerBar();
       const lead = save.party[0];
       await hooks.showPokemon(lead.id, lead.shiny, {
-        banner: `${lead.shiny ? "✨ ¡Tu inicial salió SHINY! " : "¡Bienvenido a " + pickedRegion.name + "! "}Recibiste a ${lead.name} (Nv. ${lead.level}).`,
+        banner: `${lead.shiny ? "✨ Your starter is SHINY! " : "Welcome to " + pickedRegion.name + "! "}You received ${lead.name} (Lv.${lead.level}).`,
       });
     };
 
@@ -252,13 +242,8 @@
       tbRegion.textContent = reg ? `${reg.name} · Gen ${reg.roman}` : save.regionId;
       tbRegion.style.borderColor = reg ? reg.accent : "var(--line)";
       tbLead.textContent = lead
-        ? `${lead.shiny ? "✨ " : ""}${lead.name} Nv.${lead.level} · ${lead.hp}/${lead.maxHp}`
+        ? `${lead.shiny ? "✨ " : ""}${lead.name} Lv.${lead.level} (${lead.hp}/${lead.maxHp} HP)`
         : "—";
-      if (tbHpFill && lead) {
-        const r = Math.max(0, Math.min(1, lead.hp / Math.max(1, lead.maxHp)));
-        tbHpFill.style.width = (r * 100).toFixed(0) + "%";
-        tbHpFill.style.background = r > 0.5 ? "#22c55e" : r > 0.2 ? "#f59e0b" : "#ef4444";
-      }
       const moneyTxt = global.GameItems.formatMoney(save.money || 0);
       const ballsHtml = `<img class="px-ico" src="assets/ui/icon-pokeball.png?v=4" alt="">${save.bag.pokeball || 0}`;
       if (tbMoney) tbMoney.textContent = moneyTxt;
@@ -277,9 +262,9 @@
         await hooks.startWildBattle(wild, opts);
         return;
       }
-      const shinyTxt = wild.shiny ? "✨ ¡SHINY! " : "";
+      const shinyTxt = wild.shiny ? "✨ SHINY! " : "";
       await hooks.showPokemon(wild.id, wild.shiny, {
-        banner: `${shinyTxt}¡Un ${wild.name} salvaje (Nv. ${wild.level}) apareció en ${wild.routeName}!`,
+        banner: `${shinyTxt}A wild ${wild.name} (Lv.${wild.level}) appeared in ${wild.routeName}!`,
       });
     }
 
@@ -290,13 +275,13 @@
     function openBagTargetPicker(it) {
       const save = global.GameState.loadSave();
       if (!save) return;
-      setModalHeader(`Usar ${it.name}`, "Elegí Pokémon");
+      menuModalTitle.textContent = `Use ${it.name} · Choose Pokémon`;
       menuModalBody.innerHTML = "";
       const backRow = document.createElement("div");
       backRow.className = "menu-actions";
       const backBtn = document.createElement("button");
       backBtn.type = "button";
-      backBtn.textContent = "← Volver a la Mochila";
+      backBtn.textContent = "← Back to Bag";
       backBtn.onclick = openBagModal;
       backRow.appendChild(backBtn);
       menuModalBody.appendChild(backRow);
@@ -306,13 +291,13 @@
         let lbl = "";
         if (it.cat === "revive") {
           canUse = mon.hp <= 0;
-          lbl = canUse ? "Revivir" : "Sano";
+          lbl = canUse ? "Revive" : "Healthy";
         } else if (it.cat === "status") {
           canUse = mon.hp > 0 && Boolean(mon.status);
-          lbl = canUse ? `Curar ${mon.status}` : "Sin estado";
+          lbl = canUse ? `Cure ${mon.status}` : "Healthy";
         } else {
           canUse = mon.hp > 0 && mon.hp < mon.maxHp;
-          lbl = canUse ? "Curar" : mon.hp <= 0 ? "Debilitado" : "PS al máximo";
+          lbl = canUse ? "Heal" : mon.hp <= 0 ? "Fainted" : "Full HP";
         }
         const ratio = Math.max(0, Math.min(1, mon.hp / Math.max(1, mon.maxHp)));
         const col = ratio > 0.5 ? "#22c55e" : ratio > 0.2 ? "#f59e0b" : "#ef4444";
@@ -321,8 +306,8 @@
         card.innerHTML = `
           <img class="item-ico" src="Sprites/${mon.shiny ? "Shiny/" : ""}${mon.id}.gif" alt="${mon.name}" onerror="this.onerror=null;this.src='Sprites/${mon.id}.png'">
           <div class="menu-item-info">
-            <b>${mon.shiny ? "✨ " : ""}${mon.name} · Nv.${mon.level}${mon.status ? " [" + mon.status + "]" : ""}</b>
-            <small>PS ${mon.hp}/${mon.maxHp}</small>
+            <b>${mon.shiny ? "✨ " : ""}${mon.name} · Lv.${mon.level}${mon.status ? " [" + mon.status + "]" : ""}</b>
+            <small>HP ${mon.hp}/${mon.maxHp}</small>
             <div class="party-mini-hp"><div style="width:${(ratio * 100).toFixed(0)}%;background:${col}"></div></div>
           </div>
           <div class="menu-actions"></div>
@@ -359,7 +344,7 @@
     function openBagModal() {
       const save = global.GameState.loadSave();
       if (!save) return;
-      setModalHeader("Mochila", global.GameItems.formatMoney(save.money || 0));
+      menuModalTitle.textContent = `Bag · ${global.GameItems.formatMoney(save.money || 0)}`;
       menuModalBody.innerHTML = "";
       let shown = 0;
       for (const it of global.GameItems.ITEMS) {
@@ -371,7 +356,7 @@
         card.innerHTML = `
           <img class="item-ico" src="${it.icon}" alt="${it.name}">
           <div class="menu-item-info">
-            <b>${it.name}${it.unique ? "" : " ×" + qty}${it.id === "expshare" ? (save.expShareOn ? " · 🟢 Encendido" : " · ⚫ Apagado") : ""}</b>
+            <b>${it.name}${it.unique ? "" : " ×" + qty}${it.id === "expshare" ? (save.expShareOn ? " · 🟢 ON" : " · ⚫ OFF") : ""}</b>
             <small>${it.desc}</small>
           </div>
           <div class="menu-actions"></div>
@@ -380,7 +365,7 @@
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = save.expShareOn ? "on" : "";
-          btn.textContent = save.expShareOn ? "Apagar" : "Encender";
+          btn.textContent = save.expShareOn ? "Turn Off" : "Turn On";
           btn.onclick = () => {
             global.GameState.toggleExpShare();
             openBagModal();
@@ -390,14 +375,14 @@
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "on";
-          btn.textContent = "Usar";
+          btn.textContent = "Use";
           btn.onclick = () => openBagTargetPicker(it);
           card.querySelector(".menu-actions").appendChild(btn);
         }
         menuModalBody.appendChild(card);
       }
       if (!shown) {
-        menuModalBody.innerHTML = `<div style="color:var(--mut);font-size:12px;padding:10px">Tu mochila está vacía. ¡Pasá por la Tienda!</div>`;
+        menuModalBody.innerHTML = `<div style="color:var(--mut);font-size:12px;padding:10px">Your Bag is empty. Visit the Shop!</div>`;
       }
       menuModal.classList.add("open");
     }
@@ -405,7 +390,7 @@
     function openShopModal() {
       const save = global.GameState.loadSave();
       if (!save) return;
-      setModalHeader("Tienda Pokémon", global.GameItems.formatMoney(save.money || 0));
+      menuModalTitle.textContent = `Poké Mart · ${global.GameItems.formatMoney(save.money || 0)}`;
       menuModalBody.innerHTML = "";
       for (const it of global.GameItems.ITEMS) {
         const owned = save.bag[it.id] || 0;
@@ -416,8 +401,8 @@
         card.innerHTML = `
           <img class="item-ico" src="${it.icon}" alt="${it.name}">
           <div class="menu-item-info">
-            <div class="item-title-row"><b>${it.name}</b><span class="price-tag">${global.GameItems.formatMoney(it.price)}</span></div>
-            <small>${it.desc} ${alreadyOwned ? "· Ya lo tenés" : `· Tienes: ${owned}`}</small>
+            <b>${it.name} · ${global.GameItems.formatMoney(it.price)}</b>
+            <small>${it.desc} ${alreadyOwned ? "(Owned)" : `(In Bag: ${owned})`}</small>
           </div>
           <div class="menu-actions"></div>
         `;
@@ -425,7 +410,7 @@
         buyBtn.type = "button";
         buyBtn.className = canAfford ? "on" : "";
         buyBtn.disabled = !canAfford;
-        buyBtn.textContent = alreadyOwned ? "Comprado" : "Comprar";
+        buyBtn.textContent = alreadyOwned ? "Owned" : "Buy";
         buyBtn.onclick = () => {
           const res = global.GameState.buyItem(it.id);
           if (res.ok) {
@@ -454,7 +439,7 @@
 
     function openPokemonSummaryModal(mon, activeTab = "stats") {
       if (!mon) return;
-      setModalHeader(`Datos · ${mon.name}`, `Nv.${mon.level}`);
+      menuModalTitle.textContent = `${mon.name} Summary`;
       menuModalBody.innerHTML = "";
 
       const wrap = document.createElement("div");
@@ -465,7 +450,7 @@
       const backBtn = document.createElement("button");
       backBtn.type = "button";
       backBtn.className = "bw-cmd-btn";
-      backBtn.textContent = "← Volver al Equipo";
+      backBtn.textContent = "← Back to Party";
       backBtn.onclick = () => openPartyModal();
 
       const tabs = document.createElement("div");
@@ -479,7 +464,7 @@
       const tabMoves = document.createElement("button");
       tabMoves.type = "button";
       tabMoves.className = "bw-sum-tab" + (activeTab === "moves" ? " active" : "");
-      tabMoves.textContent = "⚔️ Movimientos";
+      tabMoves.textContent = "⚔️ Moves";
       tabMoves.onclick = () => openPokemonSummaryModal(mon, "moves");
 
       tabs.appendChild(tabStats);
@@ -491,18 +476,17 @@
       const body = document.createElement("div");
       body.className = "bw-sum-body";
 
-      // Columna izquierda: Stats o Movimientos
       const left = document.createElement("div");
       if (activeTab === "stats") {
         const stats = mon.stats || global.GameState.calcStats(mon.baseStats, mon.level, mon.ivs);
         const ivs = Array.isArray(mon.ivs) && mon.ivs.length === 6 ? mon.ivs : [15, 15, 15, 15, 15, 15];
         const statList = [
-          { label: "PS",       val: `${mon.hp}/${mon.maxHp}`, num: stats.hp,  iv: ivs[0], col: "#22c55e" },
-          { label: "Ataque",   val: stats.atk, num: stats.atk, iv: ivs[1], col: "#f97316" },
-          { label: "Defensa",  val: stats.def, num: stats.def, iv: ivs[2], col: "#eab308" },
-          { label: "At. Esp.", val: stats.spa, num: stats.spa, iv: ivs[3], col: "#38bdf8" },
-          { label: "Def. Esp.",val: stats.spd, num: stats.spd, iv: ivs[4], col: "#a855f7" },
-          { label: "Velocidad",val: stats.spe, num: stats.spe, iv: ivs[5], col: "#ec4899" },
+          { label: "HP",      val: `${mon.hp}/${mon.maxHp}`, num: stats.hp,  iv: ivs[0], col: "#22c55e" },
+          { label: "Attack",  val: stats.atk, num: stats.atk, iv: ivs[1], col: "#f97316" },
+          { label: "Defense", val: stats.def, num: stats.def, iv: ivs[2], col: "#eab308" },
+          { label: "Sp. Atk", val: stats.spa, num: stats.spa, iv: ivs[3], col: "#38bdf8" },
+          { label: "Sp. Def", val: stats.spd, num: stats.spd, iv: ivs[4], col: "#a855f7" },
+          { label: "Speed",   val: stats.spe, num: stats.spe, iv: ivs[5], col: "#ec4899" },
         ];
         const maxRef = Math.max(40, ...statList.map((s) => s.num));
         for (const st of statList) {
@@ -527,7 +511,7 @@
         expBox.className = "bw-sum-meta";
         expBox.style.marginTop = "8px";
         expBox.innerHTML = `
-          <div style="display:flex;justify-content:space-between"><span>EXP Total: <b>${curExp}</b></span><span>Sig. Nv: <b>${toNext}</b></span></div>
+          <div style="display:flex;justify-content:space-between"><span>Total EXP: <b>${curExp}</b></span><span>Next Lv: <b>${toNext}</b></span></div>
           <div class="bw-stat-bar"><div style="width:${expPct}%;background:#38bdf8"></div></div>
         `;
         left.appendChild(expBox);
@@ -536,11 +520,11 @@
           typeof m === "string" && global.BattleEngine ? global.BattleEngine.buildMoveInstance(m) : m
         );
         if (!moves.length) {
-          left.innerHTML = `<div style="color:var(--mut);font-size:11px;padding:8px">Sin movimientos cargados.</div>`;
+          left.innerHTML = `<div style="color:var(--mut);font-size:11px;padding:8px">No moves loaded.</div>`;
         } else {
           for (const mv of moves) {
             const tm = global.TypeChart ? global.TypeChart.getTypeMeta(mv.type) : { label: mv.type || "Normal", color: "#94a3b8" };
-            const catLbl = mv.cat === "physical" ? "Físico" : mv.cat === "special" ? "Especial" : "Estado";
+            const catLbl = mv.cat === "physical" ? "Physical" : mv.cat === "special" ? "Special" : "Status";
             const hex = document.createElement("div");
             hex.className = "bw-move-hex";
             hex.innerHTML = `
@@ -549,7 +533,7 @@
                 <span>${mv.name || mv}</span>
               </div>
               <div class="bw-move-hex-bot">
-                <span>${catLbl} · ${mv.power ? "Pow " + mv.power : "Estado"} · Acc ${mv.acc || 100}%</span>
+                <span>${catLbl} · ${mv.power ? "Pow " + mv.power : "Status"} · Acc ${mv.acc || 100}%</span>
                 <b>PP ${mv.pp ?? 20}/${mv.maxPp ?? 20}</b>
               </div>
             `;
@@ -558,7 +542,6 @@
         }
       }
 
-      // Columna derecha: Placa blanca BW + Sprite + Tipos + Medidas
       const right = document.createElement("div");
       right.className = "bw-sum-right";
       const typePills = (mon.types || ["normal"])
@@ -571,15 +554,15 @@
       right.innerHTML = `
         <div class="bw-sum-plate">
           <span><img class="px-ico" src="assets/ui/icon-pokeball.png?v=4" alt="">${mon.shiny ? "✨ " : ""}${mon.name} ${genderIconHtml(mon.gender)}</span>
-          <span>Nv.${mon.level}</span>
+          <span>Lv.${mon.level}</span>
         </div>
         <div class="bw-sum-stage">
           <img src="Sprites/${mon.shiny ? "Shiny/" : ""}${mon.id}.gif" alt="${mon.name}" onerror="this.onerror=null;this.src='Sprites/${mon.id}.png'">
           <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">${typePills} ${statusTagHtml(mon.status)}</div>
         </div>
         <div class="bw-sum-meta">
-          <div>Altura: <b>${(mon.heightMeters || 0.7).toFixed(1)} m</b> · Peso: <b>${mon.weightKg ?? 15} kg</b></div>
-          <div>❤️ Amistad: <b>${typeof mon.friendship === "number" ? mon.friendship : 70}/255</b> ${(typeof mon.friendship === "number" ? mon.friendship : 70) >= 160 ? "✨" : ""}</div>
+          <div>Height: <b>${(mon.heightMeters || 0.7).toFixed(1)} m</b> · Weight: <b>${mon.weightKg ?? 15} kg</b></div>
+          <div>❤️ Friendship: <b>${typeof mon.friendship === "number" ? mon.friendship : 70}/255</b> ${(typeof mon.friendship === "number" ? mon.friendship : 70) >= 160 ? "✨" : ""}</div>
         </div>
       `;
 
@@ -593,16 +576,15 @@
     function openPartyModal(selectedIdx = -1) {
       const save = global.GameState.loadSave();
       if (!save) return;
-      setModalHeader("Tu Equipo", `${save.party.length}/6`);
+      menuModalTitle.textContent = `Your Party (${save.party.length}/6)`;
       menuModalBody.innerHTML = "";
 
       const healAllRow = document.createElement("div");
       healAllRow.className = "menu-actions";
       const healBtn = document.createElement("button");
       healBtn.type = "button";
-      healBtn.className = "bw-accent-green";
-      healBtn.style.width = "100%";
-      healBtn.textContent = "Curar equipo (Centro Pokémon)";
+      healBtn.className = "on";
+      healBtn.textContent = "🏥 Heal Party (Pokémon Center)";
       healBtn.onclick = () => {
         global.GameState.healParty();
         refreshTrainerBar();
@@ -639,7 +621,7 @@
               <div class="bw-hp-track"><div class="bw-hp-fill" style="width:${(ratio * 100).toFixed(0)}%;background:${col}"></div></div>
             </div>
             <div class="bw-slot-bot">
-              <span>Nv.${mon.level}${idx === 0 ? " ★" : ""}</span>
+              <span>Lv.${mon.level}${idx === 0 ? " ★" : ""}</span>
               <span>${mon.hp}/${mon.maxHp}</span>
             </div>
           </div>
@@ -744,7 +726,7 @@
         const mon = save.party[selectedIdx];
         const prompt = document.createElement("div");
         prompt.className = "bw-cmd-prompt";
-        prompt.textContent = `¿Qué hacer con ${mon.name}?`;
+        prompt.textContent = `Do what with ${mon.name}?`;
         cmdBar.appendChild(prompt);
 
         const btns = document.createElement("div");
@@ -753,7 +735,7 @@
         const statsBtn = document.createElement("button");
         statsBtn.type = "button";
         statsBtn.className = "bw-cmd-btn primary";
-        statsBtn.textContent = "📊 Ver datos";
+        statsBtn.textContent = "📊 Summary";
         statsBtn.onclick = () => openPokemonSummaryModal(mon, "stats");
         btns.appendChild(statsBtn);
 
@@ -761,7 +743,7 @@
           const leadBtn = document.createElement("button");
           leadBtn.type = "button";
           leadBtn.className = "bw-cmd-btn";
-          leadBtn.textContent = "⭐ Poner 1°";
+          leadBtn.textContent = "⭐ Make 1st";
           leadBtn.onclick = () => {
             const [picked] = save.party.splice(selectedIdx, 1);
             save.party.unshift(picked);
@@ -777,7 +759,7 @@
           const boxBtn = document.createElement("button");
           boxBtn.type = "button";
           boxBtn.className = "bw-cmd-btn";
-          boxBtn.textContent = "📦 A la PC";
+          boxBtn.textContent = "📦 To PC Box";
           boxBtn.onclick = () => {
             const ok = global.GameState.depositToBox(selectedIdx);
             if (ok) {
@@ -801,7 +783,7 @@
 
         cmdBar.appendChild(btns);
       } else {
-        cmdBar.innerHTML = `<div class="bw-cmd-prompt">Tocá un Pokémon para ver sus datos o arrastralo para cambiar su orden.</div>`;
+        cmdBar.innerHTML = `<div class="bw-cmd-prompt">Tap a Pokémon to view Summary or drag to reorder.</div>`;
       }
       bwWrap.appendChild(cmdBar);
       menuModalBody.appendChild(bwWrap);
@@ -809,7 +791,7 @@
       if (save.box && save.box.length) {
         const title = document.createElement("div");
         title.style.cssText = "margin-top:10px;font-size:12px;color:var(--mut)";
-        title.textContent = `Caja PC (${save.box.length})`;
+        title.textContent = `PC Box (${save.box.length})`;
         menuModalBody.appendChild(title);
         save.box.forEach((mon, bIdx) => {
           const card = document.createElement("div");
@@ -817,22 +799,22 @@
           card.innerHTML = `
             <img class="item-ico" src="Sprites/${mon.shiny ? "Shiny/" : ""}${mon.id}.gif" alt="${mon.name}" onerror="this.onerror=null;this.src='Sprites/${mon.id}.png'">
             <div class="menu-item-info">
-              <b>${mon.shiny ? "✨ " : ""}${mon.name} · Nv.${mon.level}</b>
-              <small>En Caja PC</small>
+              <b>${mon.shiny ? "✨ " : ""}${mon.name} · Lv.${mon.level}</b>
+              <small>In PC Box</small>
             </div>
             <div class="menu-actions"></div>
           `;
           const acts = card.querySelector(".menu-actions");
           const dataBtn = document.createElement("button");
           dataBtn.type = "button";
-          dataBtn.textContent = "Datos";
+          dataBtn.textContent = "Summary";
           dataBtn.onclick = () => openPokemonSummaryModal(mon, "stats");
           acts.appendChild(dataBtn);
           if (save.party.length < 6) {
             const moveBtn = document.createElement("button");
             moveBtn.type = "button";
             moveBtn.className = "on";
-            moveBtn.textContent = "Al equipo";
+            moveBtn.textContent = "To Party";
             moveBtn.onclick = () => {
               const [picked] = save.box.splice(bIdx, 1);
               save.party.push(picked);
@@ -855,18 +837,18 @@
       const seen = Array.from(new Set([...(save.pokedex.seen || []), ...(save.pokedex.caught || [])]));
       const caughtSet = new Set(save.pokedex.caught || []);
       const shinySet = new Set(save.pokedex.shinies || []);
-      setModalHeader("Pokédex", `${caughtSet.size}/${seen.length}`);
+      menuModalTitle.textContent = `Pokédex · Seen ${seen.length} · Caught ${caughtSet.size}`;
       menuModalBody.innerHTML = "";
 
       const summary = document.createElement("div");
       summary.style.cssText = "font-size:11px;color:var(--mut);padding:2px 4px 6px;display:flex;gap:12px;flex-wrap:wrap";
-      summary.innerHTML = `<span>👁️ Vistos: <b style="color:var(--txt)">${seen.length}</b></span><span>⚪ Atrapados: <b style="color:var(--txt)">${caughtSet.size}</b></span><span>✨ Shinies: <b style="color:#facc15">${shinySet.size}</b></span>`;
+      summary.innerHTML = `<span>👁️ Seen: <b style="color:var(--txt)">${seen.length}</b></span><span>⚪ Caught: <b style="color:var(--txt)">${caughtSet.size}</b></span><span>✨ Shinies: <b style="color:#facc15">${shinySet.size}</b></span>`;
       menuModalBody.appendChild(summary);
 
       if (!seen.length) {
         const empty = document.createElement("div");
         empty.style.cssText = "color:var(--mut);font-size:12px;padding:10px";
-        empty.textContent = "Todavía no registraste Pokémon. ¡Buscá salvajes!";
+        empty.textContent = "No Pokémon registered yet. Encounter wild Pokémon!";
         menuModalBody.appendChild(empty);
       } else {
         const grid = document.createElement("div");
@@ -880,7 +862,7 @@
           card.className = "dex-card" + (isCaught ? " caught" : " seen-only");
           card.innerHTML = `
             <div class="dex-badges">
-              ${isCaught ? '<img class="px-ico" src="assets/ui/icon-pokeball.png?v=4" alt="Atrapado">' : ""}
+              ${isCaught ? '<img class="px-ico" src="assets/ui/icon-pokeball.png?v=4" alt="Caught">' : ""}
               ${isShiny ? '<span title="Shiny">✨</span>' : ""}
             </div>
             <img class="dex-spr" src="Sprites/${isShiny ? "Shiny/" : ""}${id}.gif" alt="${niceName}" onerror="this.onerror=null;this.src='Sprites/${id}.png'">
@@ -908,49 +890,49 @@
       const dynOn = hooks.getDynamicShadows ? hooks.getDynamicShadows() : true;
       const occMode = hooks.getArOcclusionMode ? hooks.getArOcclusionMode() : "off";
       const occDesc = occMode === "native"
-        ? "Nativa (usa sensor ARCore Depth para ocultar el sprite detrás de objetos reales)"
-        : "Desactivada (recomendado si tu celular no tiene sensor Depth)";
+        ? "Native (uses ARCore Depth sensor to hide sprite behind real objects)"
+        : "Disabled (recommended if your phone has no Depth sensor)";
 
-      setModalHeader("Configuración", "Sistema");
+      menuModalTitle.textContent = "Settings";
       menuModalBody.innerHTML = `
-        <div class="menu-item-card setting-row">
+        <div class="menu-item-card" style="justify-content:space-between">
           <div class="menu-item-info">
-            <b>Sombras dinámicas</b>
-            <small>${dynOn ? "Silueta proyectada y difuminada según la luz" : "Óvalo clásico (ahorro de GPU)"}</small>
+            <b>Dynamic Shadows</b>
+            <small>${dynOn ? "Projected & soft silhouette reacting to light" : "Classic oval shadow (saves GPU)"}</small>
           </div>
           <div class="menu-actions">
-            <button type="button" id="toggleDynShdBtn" class="${dynOn ? "bw-accent-cyan" : ""}">${dynOn ? "ON" : "OFF"}</button>
+            <button type="button" id="toggleDynShdBtn" class="${dynOn ? "on" : ""}">${dynOn ? "Enabled" : "Disabled"}</button>
           </div>
         </div>
-        <div class="menu-item-card setting-row">
+        <div class="menu-item-card" style="justify-content:space-between">
           <div class="menu-item-info">
-            <b>Oclusión AR (Depth)</b>
+            <b>AR Occlusion (Depth)</b>
             <small>${occDesc}</small>
           </div>
-          <div class="menu-actions seg-group">
-            <button type="button" data-occ="native" class="${occMode === "native" ? "bw-accent-cyan" : ""}">Nativa</button>
+          <div class="menu-actions">
+            <button type="button" data-occ="native" class="${occMode === "native" ? "on" : ""}">Native</button>
             <button type="button" data-occ="off" class="${occMode === "off" ? "on" : ""}">Off</button>
           </div>
         </div>
         <div class="menu-item-card" style="flex-direction:column;align-items:stretch;gap:10px">
-          <div style="font-size:12px;font-weight:700;color:var(--bw-cyan)">Audio</div>
+          <div style="font-size:12px;font-weight:700">Audio</div>
           <label style="margin:0">
-            Volumen SFX <b id="sfxVolLbl">${sfxPct}%</b>
+            SFX Volume <b id="sfxVolLbl">${sfxPct}%</b>
             <input id="sfxVolRange" type="range" min="0" max="100" step="5" value="${sfxPct}">
           </label>
           <label style="margin:0">
-            Volumen Música <b id="musVolLbl">${musPct}%</b>
+            Music Volume <b id="musVolLbl">${musPct}%</b>
             <input id="musVolRange" type="range" min="0" max="100" step="5" value="${musPct}">
           </label>
-          <small style="color:var(--mut);font-size:10px">El volumen de música quedará guardado para futuras pistas.</small>
+          <small style="color:var(--mut);font-size:10px">Music volume is saved for future BGM tracks.</small>
         </div>
-        <div class="menu-item-card setting-row danger-card">
+        <div class="menu-item-card" style="justify-content:space-between;margin-top:8px;border-color:rgba(239,68,68,.35)">
           <div class="menu-item-info">
-            <b style="color:#fca5a5">Nueva partida</b>
-            <small>Reinicia tu aventura desde cero</small>
+            <b style="color:#fca5a5">New Game</b>
+            <small>Reset your adventure from scratch</small>
           </div>
           <div class="menu-actions">
-            <button type="button" id="settingsNewGameBtn" class="bw-accent-danger">Reiniciar</button>
+            <button type="button" id="settingsNewGameBtn" style="color:#fca5a5;border-color:rgba(239,68,68,.45)">Reset</button>
           </div>
         </div>
       `;
@@ -1016,7 +998,7 @@
         if (!save || !save.party.length) return openOnboarding();
         const lead = save.party[0];
         await hooks.showPokemon(lead.id, lead.shiny, {
-          banner: `Mostrando a tu compañero ${lead.name} (Nv. ${lead.level}).`,
+          banner: `Showing your partner ${lead.name} (Lv.${lead.level}).`,
         });
       };
     }
@@ -1027,18 +1009,18 @@
         openOnboarding();
         return;
       }
-      setModalHeader("Nueva partida", "Atención");
+      menuModalTitle.textContent = "New Game";
       menuModalBody.innerHTML = `
         <div class="menu-item-card" style="flex-direction:column;align-items:stretch;gap:12px;border-color:rgba(239,68,68,.45)">
           <div style="font-size:12px;line-height:1.5;color:var(--ink)">
-            ¿Seguro que querés empezar una <b>nueva partida desde cero</b>?
+            Are you sure you want to start a <b>New Game from scratch</b>?
           </div>
           <div style="font-size:11px;color:var(--mut);line-height:1.4">
-            Se borrará tu equipo actual, Caja PC, dinero, objetos y progreso de la Pokédex.
+            Your current Party, PC Box, Money, Bag items, and Pokédex progress will be erased.
           </div>
           <div class="menu-actions" style="justify-content:flex-end">
-            <button type="button" id="cancelNewGameBtn">Cancelar</button>
-            <button type="button" id="confirmNewGameBtn" style="background:#dc2626;border-color:#ef4444;color:#fff;font-weight:700">Sí, empezar de cero</button>
+            <button type="button" id="cancelNewGameBtn">Cancel</button>
+            <button type="button" id="confirmNewGameBtn" style="background:#dc2626;border-color:#ef4444;color:#fff;font-weight:700">Yes, start over</button>
           </div>
         </div>
       `;

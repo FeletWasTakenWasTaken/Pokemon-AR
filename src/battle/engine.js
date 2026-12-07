@@ -218,21 +218,21 @@
     return { damage, eff, crit, stab };
   }
 
-  const STAT_LABELS = { atk: "Ataque", def: "Defensa", spa: "At. Esp.", spd: "Def. Esp.", spe: "Velocidad" };
-  const STATUS_NAMES = { PAR: "paralizado", BRN: "quemado", PSN: "envenenado", SLP: "dormido" };
+  const STAT_LABELS = { atk: "Attack", def: "Defense", spa: "Sp. Atk", spd: "Sp. Def", spe: "Speed" };
+  const STATUS_NAMES = { PAR: "paralyzed", BRN: "burned", PSN: "poisoned", SLP: "fast asleep" };
 
   function applyStatus(target, status) {
     if (!target || target.hp <= 0 || !status) return { applied: false, log: null };
     if (target.status) return { applied: false, log: null };
     const types = Array.isArray(target.types) ? target.types : [];
-    if (status === "PAR" && types.includes("electric")) return { applied: false, log: `No afecta a ${target.name}…` };
-    if (status === "BRN" && types.includes("fire")) return { applied: false, log: `No afecta a ${target.name}…` };
+    if (status === "PAR" && types.includes("electric")) return { applied: false, log: `It doesn't affect ${target.name}…` };
+    if (status === "BRN" && types.includes("fire")) return { applied: false, log: `It doesn't affect ${target.name}…` };
     if (status === "PSN" && (types.includes("poison") || types.includes("steel"))) {
-      return { applied: false, log: `No afecta a ${target.name}…` };
+      return { applied: false, log: `It doesn't affect ${target.name}…` };
     }
     target.status = status;
     if (status === "SLP") target.sleepTurns = 1 + Math.floor(Math.random() * 3);
-    return { applied: true, log: `¡${target.name} quedó ${STATUS_NAMES[status] || status}!` };
+    return { applied: true, log: `${target.name} became ${STATUS_NAMES[status] || status}!` };
   }
 
   function canActWithStatus(mon) {
@@ -241,17 +241,17 @@
       mon.sleepTurns = (mon.sleepTurns || 1) - 1;
       if (mon.sleepTurns <= 0) {
         mon.status = null;
-        return { canAct: true, logs: [`¡${mon.name} se despertó!`] };
+        return { canAct: true, logs: [`${mon.name} woke up!`] };
       }
       mon.rolloutCount = 0;
       mon.lockedMove = null;
-      return { canAct: false, logs: [`¡${mon.name} está dormido como un tronco!`] };
+      return { canAct: false, logs: [`${mon.name} is fast asleep!`] };
     }
     if (mon.status === "PAR") {
       if (Math.random() < 0.25) {
         mon.rolloutCount = 0;
         mon.lockedMove = null;
-        return { canAct: false, logs: [`¡${mon.name} está paralizado y no se puede mover!`] };
+        return { canAct: false, logs: [`${mon.name} is paralyzed! It can't move!`] };
       }
     }
     return { canAct: true, logs: [] };
@@ -263,8 +263,8 @@
       const dmg = Math.max(1, Math.floor(mon.maxHp / 8));
       mon.hp = Math.max(0, mon.hp - dmg);
       const msg = mon.status === "BRN"
-        ? `¡${mon.name} se resiente de la quemadura!`
-        : `¡El veneno resta PS a ${mon.name}!`;
+        ? `${mon.name} was hurt by its burn!`
+        : `${mon.name} was hurt by poison!`;
       return { damage: dmg, logs: [msg] };
     }
     return { damage: 0, logs: [] };
@@ -277,31 +277,31 @@
     // Rollout solo gasta 1 PP en el primer turno de la racha de 5 turnos
     if (move.pp > 0 && (!isRollout || !attacker.rolloutCount)) move.pp--;
 
-    const logs = [`¡${attacker.name} usó ${move.name}!`];
+    const logs = [`${attacker.name} used ${move.name}!`];
     const effAcc = isRollout ? 90 : (move.acc || 100);
     if (effAcc < 100 && Math.random() * 100 > effAcc) {
       if (isRollout) {
         attacker.rolloutCount = 0;
         attacker.lockedMove = null;
       }
-      logs.push(`¡El ataque de ${attacker.name} falló!`);
+      logs.push(`${attacker.name}'s attack missed!`);
       return { hit: false, damage: 0, eff: 1, crit: false, logs };
     }
 
-    // Sustituto: consume 25% de PS máximos y crea un peluche que absorbe daño
+    // Substitute: consumes 25% of max HP and creates a doll that absorbs damage
     if (move.slug === "substitute") {
       if (attacker.substituteHp > 0) {
-        logs.push(`¡${attacker.name} ya tiene un Sustituto!`);
+        logs.push(`${attacker.name} already has a Substitute!`);
         return { hit: false, damage: 0, eff: 1, crit: false, logs };
       }
       const cost = Math.floor(attacker.maxHp / 4);
       if (cost < 1 || attacker.hp <= cost) {
-        logs.push(`¡A ${attacker.name} no le quedan suficientes PS para crear un Sustituto!`);
+        logs.push(`${attacker.name} does not have enough HP to make a Substitute!`);
         return { hit: false, damage: 0, eff: 1, crit: false, logs };
       }
       attacker.hp -= cost;
       attacker.substituteHp = cost;
-      logs.push(`¡${attacker.name} creó un Sustituto!`);
+      logs.push(`${attacker.name} put in a Substitute!`);
       return { hit: true, damage: 0, eff: 1, crit: false, subCreated: true, logs };
     }
 
@@ -312,16 +312,16 @@
       }
       if (move.statusEffect) {
         if (defender.substituteHp > 0) {
-          logs.push(`¡Pero el Sustituto protegió a ${defender.name}!`);
+          logs.push(`But ${defender.name}'s Substitute blocked it!`);
           return { hit: true, damage: 0, eff: 1, crit: false, logs };
         }
-        // Thunder Wave no afecta a tipo Tierra
+        // Thunder Wave does not affect Ground types
         if (move.slug === "thunder-wave" && Array.isArray(defender.types) && defender.types.includes("ground")) {
-          logs.push(`No afecta a ${defender.name}…`);
+          logs.push(`It doesn't affect ${defender.name}…`);
           return { hit: true, damage: 0, eff: 0, crit: false, logs };
         }
         if (defender.status) {
-          logs.push(`¡Pero falló!`);
+          logs.push(`But it failed!`);
         } else {
           const st = applyStatus(defender, move.statusEffect.status);
           if (st.log) logs.push(st.log);
@@ -331,7 +331,7 @@
       if (move.statEffect) {
         const { target, stat, delta } = move.statEffect;
         if (target === "foe" && defender.substituteHp > 0) {
-          logs.push(`¡Pero el Sustituto protegió a ${defender.name}!`);
+          logs.push(`But ${defender.name}'s Substitute blocked it!`);
           return { hit: true, damage: 0, eff: 1, crit: false, logs };
         }
         const tMon = target === "self" ? attacker : defender;
@@ -339,14 +339,14 @@
         const next = Math.max(-6, Math.min(6, prev + delta));
         tMon.stages[stat] = next;
         if (next === prev) {
-          logs.push(`¡${STAT_LABELS[stat]} de ${tMon.name} no puede ${delta > 0 ? "subir" : "bajar"} más!`);
+          logs.push(`${tMon.name}'s ${STAT_LABELS[stat]} won't go any ${delta > 0 ? "higher" : "lower"}!`);
         } else {
-          logs.push(`¡${delta > 0 ? "Subió" : "Bajó"} ${STAT_LABELS[stat]} de ${tMon.name}!`);
+          logs.push(`${tMon.name}'s ${STAT_LABELS[stat]} ${delta > 0 ? "rose" : "fell"}!`);
         }
         didSomething = true;
       }
       if (!didSomething) {
-        logs.push(`No tuvo efecto notable por ahora.`);
+        logs.push(`It had no effect for now.`);
       }
       return { hit: true, damage: 0, eff: 1, crit: false, logs };
     }
@@ -357,7 +357,7 @@
         attacker.rolloutCount = 0;
         attacker.lockedMove = null;
       }
-      logs.push(`No afecta a ${defender.name}…`);
+      logs.push(`It doesn't affect ${defender.name}…`);
       return { hit: true, damage: 0, eff: 0, crit: false, logs };
     }
 
@@ -367,26 +367,26 @@
       hitSub = true;
       dealt = Math.min(defender.substituteHp, res.damage);
       defender.substituteHp = Math.max(0, defender.substituteHp - res.damage);
-      if (res.crit) logs.push("¡Un golpe crítico!");
-      if (res.eff >= 2) logs.push("¡Es súper eficaz!");
-      else if (res.eff <= 0.5) logs.push("No es muy eficaz…");
-      logs.push(`¡El Sustituto recibió el daño en lugar de ${defender.name}!`);
+      if (res.crit) logs.push("A critical hit!");
+      if (res.eff >= 2) logs.push("It's super effective!");
+      else if (res.eff <= 0.5) logs.push("It's not very effective…");
+      logs.push(`The Substitute took damage for ${defender.name}!`);
       if (defender.substituteHp <= 0) {
         defender.substituteHp = 0;
-        logs.push(`¡El Sustituto de ${defender.name} se desvaneció!`);
+        logs.push(`${defender.name}'s Substitute faded!`);
       }
     } else {
       dealt = Math.min(defender.hp, res.damage);
       defender.hp = Math.max(0, defender.hp - dealt);
 
-      if (res.crit) logs.push("¡Un golpe crítico!");
-      if (res.eff >= 2) logs.push("¡Es súper eficaz!");
-      else if (res.eff <= 0.5) logs.push("No es muy eficaz…");
+      if (res.crit) logs.push("A critical hit!");
+      if (res.eff >= 2) logs.push("It's super effective!");
+      else if (res.eff <= 0.5) logs.push("It's not very effective…");
 
       if (move.drain > 0 && dealt > 0 && attacker.hp < attacker.maxHp) {
         const heal = Math.max(1, Math.floor(dealt * move.drain));
         attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
-        logs.push(`¡${attacker.name} absorbió ${heal} PS!`);
+        logs.push(`${attacker.name} restored ${heal} HP!`);
       }
 
       // Efecto secundario de estado alterado (10% o 30%)

@@ -31,12 +31,12 @@
   ]);
 
   const FORAGE_LOOT = [
-    { type: "item", id: "potion",      weight: 30, label: "una Poción" },
-    { type: "item", id: "pokeball",    weight: 28, label: "una Poké Ball" },
-    { type: "item", id: "superpotion", weight: 14, label: "una Superpoción" },
-    { type: "item", id: "fullheal",    weight: 12, label: "una Cura Total" },
-    { type: "item", id: "greatball",   weight: 10, label: "una Super Ball" },
-    { type: "money", amount: 180,      weight: 6,  label: "180 ₽ tirados en el piso" },
+    { type: "item", id: "potion",      weight: 30, label: "a Potion" },
+    { type: "item", id: "pokeball",    weight: 28, label: "a Poké Ball" },
+    { type: "item", id: "superpotion", weight: 14, label: "a Super Potion" },
+    { type: "item", id: "fullheal",    weight: 12, label: "a Full Heal" },
+    { type: "item", id: "greatball",   weight: 10, label: "a Great Ball" },
+    { type: "money", amount: 180,      weight: 6,  label: "$180 on the floor" },
   ];
 
   function canForage(mon) {
@@ -57,11 +57,11 @@
 
   function friendshipMood(val) {
     const f = typeof val === "number" ? val : 70;
-    if (f >= 230) return { emoji: "💖", text: "¡Te adora con todo su corazón!" };
-    if (f >= 180) return { emoji: "💛", text: "¡Confía muchísimo en vos!" };
-    if (f >= 120) return { emoji: "😊", text: "¡Le encanta acompañarte!" };
-    if (f >= 60)  return { emoji: "🙂", text: "¡Parece contento de estar con vos!" };
-    return { emoji: "😐", text: "Te observa con curiosidad…" };
+    if (f >= 230) return { emoji: "💖", text: "It adores you with all its heart!" };
+    if (f >= 180) return { emoji: "💛", text: "It trusts you completely!" };
+    if (f >= 120) return { emoji: "😊", text: "It loves traveling with you!" };
+    if (f >= 60)  return { emoji: "🙂", text: "It looks happy to be with you!" };
+    return { emoji: "😐", text: "It watches you curiously…" };
   }
 
   function makeHeartTexture() {
@@ -225,7 +225,7 @@
           <div class="pet-head-meta">
             <div class="pet-head-top">
               <b>${mon.shiny ? "✨ " : ""}${mon.name}</b>
-              <span style="font-size:10px;color:var(--mut)">Nv.${mon.level}</span>
+              <span style="font-size:10px;color:var(--mut)">Lv.${mon.level}</span>
             </div>
             <div class="pet-fr-row">
               <svg class="ui-ico"><use href="#ico-heart"/></svg>
@@ -233,14 +233,14 @@
               <span>${fr}/255</span>
             </div>
           </div>
-          <button type="button" id="petCloseBtn" class="pet-x" aria-label="Cerrar">✕</button>
+          <button type="button" id="petCloseBtn" class="pet-x" aria-label="Close">✕</button>
         </div>
         <div class="pet-btns">
-          <button type="button" id="petFollowBtn" class="${followContinuous ? "on" : ""}"><svg class="ui-ico"><use href="#ico-follow"/></svg>Seguir ${followContinuous ? "ON" : "OFF"}</button>
-          <button type="button" id="petTalkBtn"><svg class="ui-ico"><use href="#ico-talk"/></svg>Hablar</button>
-          <button type="button" id="petCaressBtn"><svg class="ui-ico"><use href="#ico-pet"/></svg>Acariciar</button>
-          ${env.onStartHandPet && env.canUseHandIRL && env.canUseHandIRL() ? `<button type="button" id="petHandBtn"><svg class="ui-ico"><use href="#ico-pet"/></svg>Mano IRL</button>` : ""}
-          ${forager ? `<button type="button" id="petForageBtn" ${isSearching ? "disabled" : ""}><svg class="ui-ico"><use href="#ico-search"/></svg>${isSearching ? "Buscando…" : "Buscar"}</button>` : ""}
+          <button type="button" id="petFollowBtn" class="${followContinuous ? "on" : ""}"><svg class="ui-ico"><use href="#ico-follow"/></svg>Follow ${followContinuous ? "ON" : "OFF"}</button>
+          <button type="button" id="petTalkBtn"><svg class="ui-ico"><use href="#ico-talk"/></svg>Talk</button>
+          <button type="button" id="petCaressBtn"><svg class="ui-ico"><use href="#ico-pet"/></svg>Pet</button>
+          ${env.onStartHandPet && env.canUseHandIRL && env.canUseHandIRL() ? `<button type="button" id="petHandBtn"><svg class="ui-ico"><use href="#ico-pet"/></svg>Hand IRL</button>` : ""}
+          ${forager ? `<button type="button" id="petForageBtn" ${isSearching ? "disabled" : ""}><svg class="ui-ico"><use href="#ico-search"/></svg>${isSearching ? "Searching…" : "Forage"}</button>` : ""}
         </div>
       `;
       el.hidden = false;
@@ -256,7 +256,7 @@
         fBtn.onclick = () => {
           followContinuous = !followContinuous;
           if (followContinuous) forageState = null;
-          env.toast(followContinuous ? `🐾 ${mon.name} ahora te seguirá a donde camines.` : `${mon.name} esperará en su lugar.`);
+          env.toast(followContinuous ? `🐾 ${mon.name} will now follow you as you walk.` : `${mon.name} will wait here.`);
           openMenu();
         };
       }
@@ -303,7 +303,7 @@
       happyHopT = 0.45;
       if (global.BattleSFX) global.BattleSFX.ballShake();
       spawnBubble3D(grp.position, mood.emoji, env.getMonHeight(), 2.4);
-      env.toast(`${mood.emoji} ${mon.name}: ${mood.text} (Amistad ${fr}/255)`);
+      env.toast(`${mood.emoji} ${mon.name}: ${mood.text} (Friendship ${fr}/255)`);
     }
 
     // API pública limpia para llamar tanto desde el botón "Acariciar" como en el futuro desde gestos de mano (hand-tracking)
@@ -319,10 +319,10 @@
         lastPetAt = now;
         const nextFr = global.GameState.addFriendship(mon.uid, 6);
         spawnBubble3D(grp.position, "❤️", env.getMonHeight(), 1.8);
-        env.toast(`❤️ Acariciaste a ${mon.name}. ¡Subió su amistad a ${nextFr}/255!`);
+        env.toast(`❤️ You petted ${mon.name}! Friendship rose to ${nextFr}/255!`);
       } else {
         spawnBubble3D(grp.position, "😊", env.getMonHeight(), 1.6);
-        env.toast(`😊 ¡A ${mon.name} le encantan las caricias!`);
+        env.toast(`😊 ${mon.name} loves being petted!`);
       }
       return true;
     }
@@ -335,7 +335,7 @@
       const now = performance.now();
       if (now - lastForageAt < 25000) {
         const rem = Math.ceil((25000 - (now - lastForageAt)) / 1000);
-        env.toast(`${mon.name} está descansando un poco… podrá buscar de nuevo en ${rem}s.`);
+        env.toast(`${mon.name} is resting… it can forage again in ${rem}s.`);
         return false;
       }
       lastForageAt = now;
@@ -349,7 +349,7 @@
       }
       forageState = { waypoints, idx: 0, waitT: 0.15, mon };
       spawnBubble3D(grp.position, "🔍", env.getMonHeight(), 1.5);
-      env.toast(`🔍 ¡${mon.name} empezó a olfatear la habitación buscando objetos!`);
+      env.toast(`🔍 ${mon.name} started sniffing around for items!`);
       return true;
     }
 
@@ -442,7 +442,7 @@
             if (global.BattleSFX) global.BattleSFX.levelUp();
             happyHopT = 0.6;
             spawnBubble3D(grp.position, "✨", env.getMonHeight(), 2.4);
-            env.toast(`✨ ¡${mon.name} encontró ${loot.label}!`);
+            env.toast(`✨ ${mon.name} found ${loot.label}!`);
             // Vuelve cerca tuyo
             const dx = grp.position.x - camPos.x, dz = grp.position.z - camPos.z;
             const dl = Math.hypot(dx, dz) || 1;
@@ -468,7 +468,7 @@
               if (mon && (mon.friendship || 70) < 255) {
                 const nextFr = global.GameState.addFriendship(mon.uid, WALK_FRIENDSHIP_GAIN);
                 spawnHearts3D(grp.position, env.getMonHeight());
-                env.toast(`❤️ A ${mon.name} le encanta caminar con vos (+${WALK_FRIENDSHIP_GAIN} amistad · ${nextFr}/255)`);
+                env.toast(`❤️ ${mon.name} loves walking with you (+${WALK_FRIENDSHIP_GAIN} Friendship · ${nextFr}/255)`);
               }
             }
           } else if (step > 1.5) {
@@ -526,7 +526,7 @@
       layer.hidden = false;
       layer.innerHTML = `
         <div class="pet-hud-bar">
-          <span>✋ Arrastrá la mano sobre <b>${mon.name}</b> para acariciarlo</span>
+          <span>✋ Drag your hand over <b>${mon.name}</b> to pet it</span>
           <button type="button" id="petModeDoneBtn" class="pet-x">✕ Listo</button>
         </div>
         <div id="petHandCursor" class="pet-hand-cursor" aria-hidden="true">✋</div>

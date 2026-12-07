@@ -131,9 +131,9 @@
       return new Promise((resolve) => {
         if (!learnMenu || !learnGrid) return resolve(-1);
         const tm = global.TypeChart.getTypeMeta(newMove.type);
-        const catLbl = newMove.cat === "physical" ? "Fís" : newMove.cat === "special" ? "Esp" : "Est";
-        const pwrLbl = newMove.power ? `Pow ${newMove.power}` : "Estado";
-        learnNewInfo.innerHTML = `Nuevo: <b>${newMove.name}</b> <span class="type-pill" style="background:${tm.color}">${tm.label}</span> (${catLbl} · ${pwrLbl})`;
+        const catLbl = newMove.cat === "physical" ? "Phy" : newMove.cat === "special" ? "Spc" : "Sta";
+        const pwrLbl = newMove.power ? `Pow ${newMove.power}` : "Status";
+        learnNewInfo.innerHTML = `New: <b>${newMove.name}</b> <span class="type-pill" style="background:${tm.color}">${tm.label}</span> (${catLbl} · ${pwrLbl})`;
         learnGrid.innerHTML = "";
         mon.moves.forEach((mv, idx) => {
           const mt = global.TypeChart.getTypeMeta(mv.type);
@@ -142,8 +142,8 @@
           btn.className = "move-btn";
           btn.style.setProperty("--mv-col", mt.color);
           btn.innerHTML = `
-            <div class="mv-top"><b class="mv-name">Olvidar ${mv.name}</b><span class="mv-pow">${mv.power ? mv.power : "—"}</span></div>
-            <div class="mv-sub"><span class="type-pill" style="background:${mt.color}">${mt.label}</span><span class="mv-pp">PP ${mv.pp}/${mv.maxPp}</span></div>
+            <div class="mv-top"><b>Forget ${mv.name}</b><span class="type-pill" style="background:${mt.color}">${mt.label}</span></div>
+            <div class="mv-sub"><span>${mv.power ? "Pow " + mv.power : "Status"}</span><span>PP ${mv.pp}/${mv.maxPp}</span></div>
           `;
           btn.addEventListener("beforexrselect", (e) => e.preventDefault());
           btn.onclick = () => {
@@ -170,19 +170,19 @@
         if (mon.moves.length < 4) {
           mon.moves.push(mv);
           global.GameState.writeSave(global.GameState.loadSave());
-          setLog(`¡${mon.name} aprendió ${mv.name}!`);
+          setLog(`${mon.name} learned ${mv.name}!`);
           await wait(950);
         } else {
-          setLog(`¡${mon.name} quiere aprender ${mv.name}! Elegí qué movimiento olvidar.`);
+          setLog(`${mon.name} wants to learn ${mv.name}! Choose a move to forget.`);
           const idx = await promptForgetMove(mon, mv);
           if (idx >= 0) {
             const old = mon.moves[idx];
             mon.moves[idx] = mv;
             global.GameState.writeSave(global.GameState.loadSave());
-            setLog(`¡1, 2 y… listo! ${mon.name} olvidó ${old.name} y aprendió ${mv.name}!`);
+            setLog(`1, 2, and… Poof! ${mon.name} forgot ${old.name} and learned ${mv.name}!`);
             await wait(1100);
           } else {
-            setLog(`${mon.name} no aprendió ${mv.name}.`);
+            setLog(`${mon.name} did not learn ${mv.name}.`);
             await wait(800);
           }
         }
@@ -201,7 +201,7 @@
       if (!usable.length) {
         const empty = document.createElement("div");
         empty.style.cssText = "grid-column:1/-1;text-align:center;font-size:11px;color:var(--mut);padding:8px";
-        empty.textContent = "No tenés objetos usables. ¡Comprá en la Tienda!";
+        empty.textContent = "No usable items! Visit the Shop.";
         bagGrid.appendChild(empty);
       } else {
         for (const it of usable) {
@@ -238,7 +238,7 @@
         </div>
         <div class="bp-info">
           <div class="bp-head">
-            <b class="bp-name">${mon.shiny ? "✨ " : ""}${mon.name} - Nv.${mon.level}${mon.status ? " [" + mon.status + "]" : ""}</b>
+            <b class="bp-name">${mon.shiny ? "✨ " : ""}${mon.name} - Lv.${mon.level}${mon.status ? " [" + mon.status + "]" : ""}</b>
             <span class="bp-tag">${tagText}</span>
           </div>
           <div class="bp-bar-row">
@@ -263,20 +263,20 @@
       if (btnBackParty) btnBackParty.style.visibility = "visible";
       const save = global.GameState.loadSave();
       partyGrid.innerHTML = "";
-      setLog(`¿En qué Pokémon querés usar ${item.name}?`);
+      setLog(`Use ${item.name} on which Pokémon?`);
       if (save && save.party) {
         for (const mon of save.party) {
           let canUse = false;
           let hint = "";
           if (item.cat === "revive") {
             canUse = mon.hp <= 0;
-            hint = canUse ? "Revivir" : "Sano";
+            hint = canUse ? "Revive" : "Healthy";
           } else if (item.cat === "status") {
             canUse = mon.hp > 0 && Boolean(mon.status);
-            hint = canUse ? `Curar ${mon.status}` : "Sin estado";
+            hint = canUse ? `Cure ${mon.status}` : "Healthy";
           } else {
             canUse = mon.hp > 0 && mon.hp < mon.maxHp;
-            hint = canUse ? "Curar" : mon.hp <= 0 ? "Debilitado" : "Lleno";
+            hint = canUse ? "Heal" : mon.hp <= 0 ? "Fainted" : "Full";
           }
           partyGrid.appendChild(
             buildBattlePartyCard(mon, {
@@ -305,7 +305,7 @@
           partyGrid.appendChild(
             buildBattlePartyCard(mon, {
               accent: isCur ? "#ffc93c" : mon.hp <= 0 ? "#ef4444" : "#22c55e",
-              tagText: isCur ? "Activo" : mon.hp <= 0 ? "K.O." : "Sacar",
+              tagText: isCur ? "Active" : mon.hp <= 0 ? "FNT" : "Send",
               disabled: isCur || mon.hp <= 0,
               onClick: () => onSwitchPokemon(mon),
             })
@@ -326,7 +326,7 @@
       showMainMenu();
 
       if (!wasForced) {
-        setLog(`¡Vuelve, ${playerMon.name}!`);
+        setLog(`Come back, ${playerMon.name}!`);
       }
 
       playerMon = nextMon;
@@ -339,18 +339,18 @@
       if (hooks.onSwitch) {
         await hooks.onSwitch(playerMon, {
           forced: wasForced,
-          onSendLog: () => setLog(`¡Adelante, ${playerMon.name}!`),
+          onSendLog: () => setLog(`Go! ${playerMon.name}!`),
         });
       }
       renderBars();
-      setLog(`¡Adelante, ${playerMon.name}!`);
+      setLog(`Go! ${playerMon.name}!`);
       await wait(650);
 
       if (!wasForced) {
         await runWildTurn();
       }
       if (active) {
-        setLog(`¿Qué debería hacer ${playerMon.name}?`);
+        setLog(`What will ${playerMon.name} do?`);
         setBusy(false);
       }
     }
@@ -360,16 +360,16 @@
       movesGrid.innerHTML = "";
       for (const mv of playerMon.moves) {
         const tm = global.TypeChart.getTypeMeta(mv.type);
-        const catLbl = mv.cat === "physical" ? "FÍS" : mv.cat === "special" ? "ESP" : "EST";
-        const pwrLbl = mv.power ? `${mv.power} ${catLbl}` : catLbl;
+        const catLbl = mv.cat === "physical" ? "Phy" : mv.cat === "special" ? "Spc" : "Sta";
+        const pwrLbl = mv.power ? `Pow ${mv.power}` : "Status";
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "move-btn";
         btn.style.setProperty("--mv-col", tm.color);
         btn.disabled = mv.pp <= 0;
         btn.innerHTML = `
-          <div class="mv-top"><b class="mv-name">${mv.name}</b><span class="mv-pow">${pwrLbl}</span></div>
-          <div class="mv-sub"><span class="type-pill" style="background:${tm.color}">${tm.label}</span><span class="mv-pp">PP ${mv.pp}/${mv.maxPp}</span></div>
+          <div class="mv-top"><b>${mv.name}</b><span class="type-pill" style="background:${tm.color}">${tm.label}</span></div>
+          <div class="mv-sub"><span>${catLbl} · ${pwrLbl}</span><span>PP ${mv.pp}/${mv.maxPp}</span></div>
         `;
         btn.addEventListener("beforexrselect", (e) => e.preventDefault());
         btn.onclick = () => onPlayerMove(mv);
@@ -429,7 +429,7 @@
     }
 
     async function handleWildFainted() {
-      setLog(`¡${wildMon.name} salvaje se debilitó!`);
+      setLog(`The wild ${wildMon.name} fainted!`);
       if (hooks.onFaint) await hooks.onFaint("wild");
       else await wait(800);
 
@@ -471,17 +471,17 @@
 
       if (expShareActive && results.length > 1) {
         const main = results[0];
-        setLog(`¡${main.mon.name} ganó ${main.expRes.gain} EXP y el resto del equipo recibió EXP gracias a Repartir Exp.! (+${global.GameItems.formatMoney(reward)})`);
+        setLog(`${main.mon.name} gained ${main.expRes.gain} EXP and the party shared EXP! (+${global.GameItems.formatMoney(reward)})`);
         await wait(1150);
       } else if (results.length > 1) {
         const summary = results.map((r) => `${r.mon.name} +${r.expRes.gain}`).join(" · ");
-        setLog(`EXP repartida: ${summary} (+${global.GameItems.formatMoney(reward)})`);
+        setLog(`Shared EXP: ${summary} (+${global.GameItems.formatMoney(reward)})`);
         await wait(1150);
       } else if (results.length === 1) {
-        setLog(`¡${results[0].mon.name} ganó ${results[0].expRes.gain} EXP y ${global.GameItems.formatMoney(reward)}!`);
+        setLog(`${results[0].mon.name} gained ${results[0].expRes.gain} EXP and ${global.GameItems.formatMoney(reward)}!`);
         await wait(950);
       } else {
-        setLog(`¡Ganaste ${global.GameItems.formatMoney(reward)}!`);
+        setLog(`You won ${global.GameItems.formatMoney(reward)}!`);
         await wait(850);
       }
 
@@ -489,7 +489,7 @@
         for (const lv of expRes.leveledUp) {
           if (global.BattleSFX) global.BattleSFX.levelUp();
           renderBars();
-          setLog(`¡${mon.name} subió al nivel ${lv}!`);
+          setLog(`${mon.name} grew to Lv. ${lv}!`);
           await wait(850);
         }
         if (expRes.newMoves && expRes.newMoves.length) {
@@ -501,14 +501,14 @@
           const isActiveMon = mon.uid === playerMon.uid;
           setLog(
             isActiveMon
-              ? `¡Anda! ¡${mon.name} está evolucionando! (Tocá la pantalla para omitir)`
-              : `¡Anda! ¡${mon.name} está evolucionando!`
+              ? `What? ${mon.name} is evolving! (Tap screen to skip)`
+              : `What? ${mon.name} is evolving!`
           );
           const evoRes = await global.BattleEngine.evolvePokemon(mon, pendingEvo.to);
           if (isActiveMon && hooks.onEvolve) await hooks.onEvolve(mon);
           else await wait(1000);
           renderBars();
-          setLog(`¡Enhorabuena! ¡${evoRes.prevName} evolucionó a ${evoRes.nextName}!`);
+          setLog(`Congratulations! Your ${evoRes.prevName} evolved into ${evoRes.nextName}!`);
           await wait(1400);
           const evoMoves = global.BattleEngine.getNewMovesAtLevel(mon.slug, mon.level, mon.moves, { onEvolve: true });
           if (evoMoves.length) await processLearnedMoves(mon, evoMoves);
@@ -518,7 +518,7 @@
     }
 
     async function handlePlayerFainted() {
-      setLog(`¡${playerMon.name} se debilitó!`);
+      setLog(`${playerMon.name} fainted!`);
       if (hooks.onFaint) await hooks.onFaint("player");
       else await wait(850);
 
@@ -526,14 +526,14 @@
       global.GameState.writeSave(save);
       const hasAlive = save && save.party.some((p) => p.hp > 0);
       if (hasAlive) {
-        setLog("Elegí tu próximo Pokémon para sacar al combate.");
+        setLog("Choose your next Pokémon to send out.");
         setBusy(false);
         showPartyMenu(true);
         return;
       }
 
       global.GameState.healParty();
-      setLog("¡No te quedan Pokémon! Corriste al Centro Pokémon para curar a tu equipo.");
+      setLog("You are out of usable Pokémon! Scurried back to a Pokémon Center.");
       await wait(1200);
       await endBattle("lose");
     }
@@ -598,9 +598,9 @@
 
       global.GameState.writeSave(global.GameState.loadSave());
       if (playerMon.lockedMove) {
-        setLog(`¡${playerMon.name} sigue con ${playerMon.lockedMove.name}! (Turno ${playerMon.rolloutCount + 1}/5 — Tocá LUCHAR)`);
+        setLog(`${playerMon.name} continues ${playerMon.lockedMove.name}! (Turn ${playerMon.rolloutCount + 1}/5 — Tap FIGHT)`);
       } else {
-        setLog(`¿Qué debería hacer ${playerMon.name}?`);
+        setLog(`What will ${playerMon.name} do?`);
       }
       setBusy(false);
     }
@@ -610,7 +610,7 @@
       const save = global.GameState.loadSave();
       const item = global.GameItems.getItem(ballId) || { id: "pokeball", name: "Poké Ball" };
       if (!save || (save.bag[item.id] || 0) <= 0) {
-        setLog(`¡No te quedan ${item.name}s!`);
+        setLog(`You have no ${item.name}s left!`);
         return;
       }
       setBusy(true);
@@ -619,7 +619,7 @@
       global.GameState.writeSave(save);
       renderBars();
 
-      setLog(`¡Lanzaste una ${item.name} a ${wildMon.name}!`);
+      setLog(`You threw a ${item.name} at ${wildMon.name}!`);
       const res = global.BattleEngine.tryCatch(wildMon, item.id);
 
       if (hooks.onWildCapture) {
@@ -627,13 +627,13 @@
           ballId: item.id,
           shakes: res.shakes,
           caught: res.caught,
-          onShake: (i) => setLog(`${"● ".repeat(i)}La ${item.name} se movió…`),
+          onShake: (i) => setLog(`${"● ".repeat(i)}The ${item.name} wobbled…`),
         });
       } else {
         if (hooks.onHit) hooks.onHit("wild");
         await wait(750);
         for (let i = 1; i <= res.shakes; i++) {
-          setLog(`${"● ".repeat(i)}La ${item.name} se movió…`);
+          setLog(`${"● ".repeat(i)}The ${item.name} wobbled…`);
           await wait(620);
         }
       }
@@ -643,18 +643,18 @@
         const reward = global.GameState.wildMoneyReward(wildMon.level);
         global.GameState.addMoney(reward);
         setLog(
-          `¡Atrapaste a ${wildMon.name}! (+${global.GameItems.formatMoney(reward)} · ${
-            added.where === "party" ? "Al equipo" : "Caja PC"
+          `Gotcha! ${wildMon.name} was caught! (+${global.GameItems.formatMoney(reward)} · ${
+            added.where === "party" ? "Added to Party" : "Sent to PC Box"
           })`
         );
         await wait(1250);
         await endBattle("caught");
       } else {
-        setLog(`¡Oh no! ¡${wildMon.name} salvaje se escapó!`);
+        setLog(`Oh no! The wild ${wildMon.name} broke free!`);
         await wait(750);
         await runWildTurn();
         if (active) {
-          setLog(`¿Qué debería hacer ${playerMon.name}?`);
+          setLog(`What will ${playerMon.name} do?`);
           setBusy(false);
         }
       }
@@ -664,7 +664,7 @@
       if (busy || !active || !item || !targetMon) return;
       const save = global.GameState.loadSave();
       if (!save || (save.bag[item.id] || 0) <= 0) {
-        setLog(`¡No te quedan ${item.name}s!`);
+        setLog(`You have no ${item.name}s left!`);
         return;
       }
       setBusy(true);
@@ -675,15 +675,15 @@
         const restored = Math.max(1, Math.floor(targetMon.maxHp * (item.heal || 0.5)));
         targetMon.hp = restored;
         targetMon.status = null;
-        msg = `¡Usaste ${item.name}! ¡${targetMon.name} volvió al combate con ${restored} PS!`;
+        msg = `Used ${item.name}! ${targetMon.name} recovered ${restored} HP!`;
       } else if (item.cat === "status") {
         targetMon.status = null;
         targetMon.sleepTurns = 0;
-        msg = `¡Usaste ${item.name}! ¡${targetMon.name} se curó de su estado!`;
+        msg = `Used ${item.name}! ${targetMon.name}'s status was cured!`;
       } else {
         const heal = Math.min(item.heal || 20, targetMon.maxHp - targetMon.hp);
         targetMon.hp += heal;
-        msg = `Usaste ${item.name}. ¡${targetMon.name} recuperó ${heal} PS!`;
+        msg = `Used ${item.name}! ${targetMon.name} restored ${heal} HP!`;
       }
       if (global.BattleSFX) global.BattleSFX.buff();
       global.GameState.writeSave(save);
@@ -692,7 +692,7 @@
       await wait(800);
       await runWildTurn();
       if (active) {
-        setLog(`¿Qué debería hacer ${playerMon.name}?`);
+        setLog(`What will ${playerMon.name} do?`);
         setBusy(false);
       }
     }
@@ -700,7 +700,7 @@
     async function onRun() {
       if (busy || !active) return;
       setBusy(true);
-      setLog("¡Escapaste sin problemas!");
+      setLog("Got away safely!");
       await wait(650);
       await endBattle("run");
     }
@@ -734,7 +734,7 @@
       renderBars();
       setBusy(false);
       setLog(
-        `${wildMon.shiny ? "✨ ¡SHINY! " : ""}¡Un ${wildMon.name} salvaje (Nv. ${wildMon.level}) apareció! ¡Adelante, ${playerMon.name}!`
+        `${wildMon.shiny ? "✨ SHINY! " : ""}A wild ${wildMon.name} (Lv.${wildMon.level}) appeared! Go! ${playerMon.name}!`
       );
       if (hooks.onStart) await hooks.onStart(playerMon, wildMon);
     }
