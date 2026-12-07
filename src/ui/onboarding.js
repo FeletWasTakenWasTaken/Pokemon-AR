@@ -890,7 +890,12 @@
       const sfxPct = global.BattleSFX ? Math.round(global.BattleSFX.getSfxVolume() * 100) : 80;
       const musPct = global.BattleSFX ? Math.round(global.BattleSFX.getMusicVolume() * 100) : 60;
       const dynOn = hooks.getDynamicShadows ? hooks.getDynamicShadows() : true;
-      const occOn = hooks.getArOcclusion ? hooks.getArOcclusion() : true;
+      const occMode = hooks.getArOcclusionMode ? hooks.getArOcclusionMode() : "simulated";
+      const occDesc = {
+        native: "Nativa (usa sensor ARCore Depth para muebles y manos)",
+        simulated: "Simulada (sin sensor: tu mano pasa delante del Pokémon a 60 FPS)",
+        off: "Desactivada (el sprite siempre se dibuja arriba)",
+      }[occMode] || "";
 
       menuModalTitle.textContent = "Configuración";
       menuModalBody.innerHTML = `
@@ -903,13 +908,15 @@
             <button type="button" id="toggleDynShdBtn" class="${dynOn ? "on" : ""}">${dynOn ? "Activadas" : "Desactivadas"}</button>
           </div>
         </div>
-        <div class="menu-item-card" style="justify-content:space-between">
+        <div class="menu-item-card" style="flex-direction:column;align-items:stretch;gap:8px">
           <div class="menu-item-info">
             <b>Oclusión AR</b>
-            <small>${occOn ? "Objetos reales delante tapan al Pokémon (ARCore Depth)" : "Desactivada (el sprite siempre se dibuja arriba)"}</small>
+            <small>${occDesc}</small>
           </div>
           <div class="menu-actions">
-            <button type="button" id="toggleArOccBtn" class="${occOn ? "on" : ""}">${occOn ? "Activada" : "Desactivada"}</button>
+            <button type="button" data-occ="native" class="${occMode === "native" ? "on" : ""}">Nativa</button>
+            <button type="button" data-occ="simulated" class="${occMode === "simulated" ? "on" : ""}">Simulada</button>
+            <button type="button" data-occ="off" class="${occMode === "off" ? "on" : ""}">Off</button>
           </div>
         </div>
         <div class="menu-item-card" style="flex-direction:column;align-items:stretch;gap:10px">
@@ -942,13 +949,12 @@
           openSettingsModal();
         };
       }
-      const occBtn = document.getElementById("toggleArOccBtn");
-      if (occBtn) {
-        occBtn.onclick = () => {
-          if (hooks.setArOcclusion) hooks.setArOcclusion(!occOn);
+      menuModalBody.querySelectorAll("[data-occ]").forEach((btn) => {
+        btn.onclick = () => {
+          if (hooks.setArOcclusionMode) hooks.setArOcclusionMode(btn.dataset.occ);
           openSettingsModal();
         };
-      }
+      });
       const sfxRange = document.getElementById("sfxVolRange");
       const sfxLbl = document.getElementById("sfxVolLbl");
       if (sfxRange) {

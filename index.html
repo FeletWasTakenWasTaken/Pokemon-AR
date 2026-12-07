@@ -491,26 +491,26 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/vfx.js?v=12"></script>
 <script src="src/ar/wild-bush.js?v=2"></script>
 <script src="src/ar/companion.js?v=3"></script>
-<script src="src/ar/hand-pet.js?v=2"></script>
+<script src="src/ar/hand-pet.js?v=3"></script>
 <script src="src/game/items.js?v=6"></script>
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=6"></script>
 <script src="src/ui/battle-ui.js?v=14"></script>
-<script src="src/ui/onboarding.js?v=19"></script>
+<script src="src/ui/onboarding.js?v=20"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
 const img=$("img"), shadow=$("shadow"), shadowImg=$("shadowImg"), spriteEl=$("sprite");
 const allyImg=$("allyImg"), allyShadow=$("allyShadow"), allyShadowImg=$("allyShadowImg"), allySpriteEl=$("allySprite"), stageEl=$("stage");
 let dynShadows=(()=>{try{return localStorage.getItem("pkar:dynShadow")!=="0"}catch(_){return true}})();
-let arOcclusion=(()=>{try{return localStorage.getItem("pkar:arOcclusion")!=="0"}catch(_){return true}})();
+let arOcclusionMode=(()=>{try{const v=localStorage.getItem("pkar:arOccMode");return (v==="native"||v==="simulated"||v==="off")?v:"simulated"}catch(_){return "simulated"}})();
 function setDynamicShadows(v){
  dynShadows=Boolean(v);
  try{localStorage.setItem("pkar:dynShadow",dynShadows?"1":"0")}catch(_){}
  render(); renderAlly();
 }
-function setArOcclusion(v){
- arOcclusion=Boolean(v);
- try{localStorage.setItem("pkar:arOcclusion",arOcclusion?"1":"0")}catch(_){}
+function setArOcclusionMode(mode){
+ arOcclusionMode=(mode==="native"||mode==="simulated"||mode==="off")?mode:"simulated";
+ try{localStorage.setItem("pkar:arOccMode",arOcclusionMode)}catch(_){}
 }
 const S={
  "sprite.scale":3,"sprite.x":0,"sprite.lift":0,
@@ -755,7 +755,9 @@ function initGL(){
    uDepthMap:{value:null},
    uDepthOn:{value:0},
    uDepthMat:{value:depthMat4},
-   uRawToMeters:{value:0.001}
+   uRawToMeters:{value:0.001},
+   uCamMap:{value:null},
+   uSimOcc:{value:0}
   },
   vertexShader:`
    varying vec2 vUv;
@@ -770,11 +772,11 @@ function initGL(){
     gl_Position=clip;
    }`,
   fragmentShader:`
-   uniform sampler2D tMap,uDepthMap;
+   uniform sampler2D tMap,uDepthMap,uCamMap;
    uniform vec2 uFrame,uTexel;
    uniform vec3 uTL,uTR,uBL,uBR,uTintColor,uRimColor;
    uniform mat4 uDepthMat;
-   uniform float uFlash,uClipY,uTintAmt,uBacklight,uDepthOn,uRawToMeters;
+   uniform float uFlash,uClipY,uTintAmt,uBacklight,uDepthOn,uRawToMeters,uSimOcc;
    varying vec2 vUv,vScreenUv;
    varying float vViewDepth;
    float aAt(vec2 uv){
@@ -786,13 +788,20 @@ function initGL(){
     vec4 c=texture2D(tMap,vec2(uFrame.x+vUv.x*uFrame.y,vUv.y));
     if(c.a<0.5)discard;
     if(uDepthOn>0.5){
-     // Oclusión AR real: si un objeto físico (mesa, pared, tu mano) está más cerca que el sprite, se oculta
+     // Oclusión AR Nativa (ARCore Depth): si un objeto físico está más cerca que el sprite, se oculta
      vec2 duv=(uDepthMat*vec4(vScreenUv,0.0,1.0)).xy;
      if(duv.x>=0.0&&duv.x<=1.0&&duv.y>=0.0&&duv.y<=1.0){
       vec4 dt=texture2D(uDepthMap,duv);
       float realD=(dt.r*255.0+dt.a*255.0*256.0)*uRawToMeters;
       if(realD>0.12&&realD<vViewDepth-0.06)discard;
      }
+    }else if(uSimOcc>0.5&&vViewDepth>0.35){
+     // Oclusión AR Simulada (60 FPS sin sensor Depth): detecta tu mano/piel en YCbCr sobre la cámara RGB
+     vec3 camC=texture2D(uCamMap,vScreenUv).rgb*255.0;
+     float cy=0.299*camC.r+0.587*camC.g+0.114*camC.b;
+     float cb=128.0-0.168736*camC.r-0.331264*camC.g+0.5*camC.b;
+     float cr=128.0+0.5*camC.r-0.418688*camC.g-0.081312*camC.b;
+     if(cy>45.0&&cb>=77.0&&cb<=127.0&&cr>=133.0&&cr<=174.0)discard;
     }
     vec3 topC=mix(uTL,uTR,vUv.x);
     vec3 botC=mix(uBL,uBR,vUv.x);
@@ -1434,7 +1443,7 @@ function onFrame(t,frame){
    headPos.project(xrCam);
    const headProj={x:(headPos.x+1)*.5,y:(1-headPos.y)*.5,inFront:headPos.z>=-1&&headPos.z<=1};
    const dMon=Math.hypot(grp.position.x-lastViewerPos.x,grp.position.z-lastViewerPos.z);
-   handPet.update(dt,lastDepthInfo,headProj,dMon);
+   handPet.update(dt,{depthInfo:lastDepthInfo,R,camSc,camCam,headProj,monDist:dMon});
   }
   if(!battleActive&&followMoveAnim.active&&followMoveAnim.from&&followMoveAnim.to){
    followMoveAnim.t+=dt;
@@ -1506,10 +1515,13 @@ function onFrame(t,frame){
   spr.material.uniforms.uBacklight.value=wLit.blAmt;
   spr.material.uniforms.uRimColor.value.setRGB(camRimRGB[0],camRimRGB[1],camRimRGB[2]);
   spr.material.uniforms.uTexel.value.set(1.6/Math.max(16,pw),1.6/Math.max(16,ph));
-  const useDepth=(arOcclusion&&depthReady&&depthTex)?1:0;
+  const useDepth=(arOcclusionMode==="native"&&depthReady&&depthTex)?1:0;
+  const useSimOcc=(!useDepth&&arOcclusionMode==="simulated"&&!camSampleBad&&camThreeTex)?1:0;
   spr.material.uniforms.uDepthMap.value=depthTex;
   spr.material.uniforms.uDepthOn.value=useDepth;
   spr.material.uniforms.uRawToMeters.value=depthRawToMeters;
+  spr.material.uniforms.uCamMap.value=camThreeTex;
+  spr.material.uniforms.uSimOcc.value=useSimOcc;
   const shFactor=extraY>0?1/(1+extraY*(flt?.65:1.1)):1;
   const sw=visW*.85*S["shadow.sx"]*shFactor*(1-wClip)*wCapSc;
   const shOp=S["shadow.op"]*(extraY>0?Math.max(.32,shFactor):1)*(1-wClip)*wCapSc;
@@ -1602,6 +1614,8 @@ function onFrame(t,frame){
    allySpr.material.uniforms.uDepthMap.value=depthTex;
    allySpr.material.uniforms.uDepthOn.value=useDepth;
    allySpr.material.uniforms.uRawToMeters.value=depthRawToMeters;
+   allySpr.material.uniforms.uCamMap.value=camThreeTex;
+   allySpr.material.uniforms.uSimOcc.value=useSimOcc;
    const aShF=aExtraY>0?1/(1+aExtraY*(aFlt?.65:1.1)):1;
    const aSw=aVisW*.85*S["shadow.sx"]*aShF*(1-aClip)*rSc;
    const aShOp=S["shadow.op"]*(aExtraY>0?Math.max(.32,aShF):1)*(1-aClip)*rSc;
@@ -1698,14 +1712,25 @@ $("menuModal").addEventListener("beforexrselect",e=>e.preventDefault());
 async function startAR(){
  if(!window.THREE){say("No cargó three.js (revisá la conexión).");return}
  stopCam();initGL();say("");
- try{
-  ses=await navigator.xr.requestSession("immersive-ar",{
-   requiredFeatures:["hit-test"],
-   optionalFeatures:["dom-overlay","light-estimation","camera-access","depth-sensing"],
-   domOverlay:{root:arUI},
-   depthSensing:{usagePreference:["cpu-optimized"],dataFormatPreference:["luminance-alpha","float32"]}
-  });
- }catch(e){say("No se pudo iniciar el AR: "+(e.message||e.name));return}
+ // Cascada de compatibilidad WebXR: si un celular rechaza depth-sensing o camera-access por permisos/hardware,
+ // cae automáticamente a una sesión AR limpia sin bloquear el inicio.
+ const xrProfiles=[
+  { requiredFeatures:["hit-test"], optionalFeatures:["dom-overlay","light-estimation","camera-access","depth-sensing"], domOverlay:{root:arUI}, depthSensing:{usagePreference:["cpu-optimized","gpu-optimized"],dataFormatPreference:["luminance-alpha","float32"]} },
+  { requiredFeatures:["hit-test"], optionalFeatures:["dom-overlay","light-estimation","camera-access"], domOverlay:{root:arUI} },
+  { requiredFeatures:["hit-test"], optionalFeatures:["dom-overlay","light-estimation"], domOverlay:{root:arUI} },
+  { requiredFeatures:["hit-test"], optionalFeatures:["dom-overlay"], domOverlay:{root:arUI} }
+ ];
+ let lastErr=null;
+ ses=null;
+ for(const prof of xrProfiles){
+  try{
+   ses=await navigator.xr.requestSession("immersive-ar",prof);
+   if(ses)break;
+  }catch(e){
+   lastErr=e;
+  }
+ }
+ if(!ses){say("No se pudo iniciar el AR: "+((lastErr&&(lastErr.message||lastErr.name))||"permiso o dispositivo no compatible"));return}
  depthReady=false; lastDepthInfo=null;
  ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;depthReady=false;lastDepthInfo=null;lightMode="none";if(wildBush)wildBush.clear();if(arCompanion)arCompanion.clear();if(handPet)handPet.stop();const bHud=$("arBushHud");if(bHud)bHud.hidden=true;moveBattleDomToAR(false);arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
  ses.addEventListener("select",()=>{
@@ -1892,6 +1917,7 @@ async function init(){
  handPet=window.ARHandPet?ARHandPet.createHandPetController({
   hudEl:$("arHandHud"),
   hasDepth:()=>Boolean(depthReady||lastDepthInfo),
+  hasCamera:()=>Boolean(!camSampleBad&&camThreeTex&&camSc&&camCam),
   onPetDetected:()=>{ if(arCompanion)arCompanion.petPokemon(); },
   toast:(t)=>arMsg(t)
  }):null;
@@ -2147,8 +2173,8 @@ async function init(){
   },
   getDynamicShadows: () => dynShadows,
   setDynamicShadows: (v) => setDynamicShadows(v),
-  getArOcclusion: () => arOcclusion,
-  setArOcclusion: (v) => setArOcclusion(v),
+  getArOcclusionMode: () => arOcclusionMode,
+  setArOcclusionMode: (m) => setArOcclusionMode(m),
  });
 }
 function arMsg(t){arTip.textContent=t;arTip.style.display="block";clearTimeout(arMsg.t);if(placed)arMsg.t=setTimeout(()=>arTip.style.display="none",5000)}
