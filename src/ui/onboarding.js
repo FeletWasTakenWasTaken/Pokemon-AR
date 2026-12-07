@@ -890,6 +890,7 @@
       const sfxPct = global.BattleSFX ? Math.round(global.BattleSFX.getSfxVolume() * 100) : 80;
       const musPct = global.BattleSFX ? Math.round(global.BattleSFX.getMusicVolume() * 100) : 60;
       const dynOn = hooks.getDynamicShadows ? hooks.getDynamicShadows() : true;
+      const occOn = hooks.getArOcclusion ? hooks.getArOcclusion() : true;
 
       menuModalTitle.textContent = "Configuración";
       menuModalBody.innerHTML = `
@@ -900,6 +901,15 @@
           </div>
           <div class="menu-actions">
             <button type="button" id="toggleDynShdBtn" class="${dynOn ? "on" : ""}">${dynOn ? "Activadas" : "Desactivadas"}</button>
+          </div>
+        </div>
+        <div class="menu-item-card" style="justify-content:space-between">
+          <div class="menu-item-info">
+            <b>Oclusión AR</b>
+            <small>${occOn ? "Objetos reales delante tapan al Pokémon (ARCore Depth)" : "Desactivada (el sprite siempre se dibuja arriba)"}</small>
+          </div>
+          <div class="menu-actions">
+            <button type="button" id="toggleArOccBtn" class="${occOn ? "on" : ""}">${occOn ? "Activada" : "Desactivada"}</button>
           </div>
         </div>
         <div class="menu-item-card" style="flex-direction:column;align-items:stretch;gap:10px">
@@ -929,6 +939,13 @@
       if (shdBtn) {
         shdBtn.onclick = () => {
           if (hooks.setDynamicShadows) hooks.setDynamicShadows(!dynOn);
+          openSettingsModal();
+        };
+      }
+      const occBtn = document.getElementById("toggleArOccBtn");
+      if (occBtn) {
+        occBtn.onclick = () => {
+          if (hooks.setArOcclusion) hooks.setArOcclusion(!occOn);
           openSettingsModal();
         };
       }

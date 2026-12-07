@@ -491,21 +491,26 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/vfx.js?v=12"></script>
 <script src="src/ar/wild-bush.js?v=2"></script>
 <script src="src/ar/companion.js?v=3"></script>
-<script src="src/ar/hand-pet.js?v=1"></script>
+<script src="src/ar/hand-pet.js?v=2"></script>
 <script src="src/game/items.js?v=6"></script>
 <script src="src/game/regions.js"></script>
 <script src="src/game/state.js?v=6"></script>
 <script src="src/ui/battle-ui.js?v=14"></script>
-<script src="src/ui/onboarding.js?v=18"></script>
+<script src="src/ui/onboarding.js?v=19"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
 const img=$("img"), shadow=$("shadow"), shadowImg=$("shadowImg"), spriteEl=$("sprite");
 const allyImg=$("allyImg"), allyShadow=$("allyShadow"), allyShadowImg=$("allyShadowImg"), allySpriteEl=$("allySprite"), stageEl=$("stage");
 let dynShadows=(()=>{try{return localStorage.getItem("pkar:dynShadow")!=="0"}catch(_){return true}})();
+let arOcclusion=(()=>{try{return localStorage.getItem("pkar:arOcclusion")!=="0"}catch(_){return true}})();
 function setDynamicShadows(v){
  dynShadows=Boolean(v);
  try{localStorage.setItem("pkar:dynShadow",dynShadows?"1":"0")}catch(_){}
  render(); renderAlly();
+}
+function setArOcclusion(v){
+ arOcclusion=Boolean(v);
+ try{localStorage.setItem("pkar:arOcclusion",arOcclusion?"1":"0")}catch(_){}
 }
 const S={
  "sprite.scale":3,"sprite.x":0,"sprite.lift":0,
@@ -645,7 +650,7 @@ function stopSampling(){clearInterval(sampTimer);sampTimer=null;lastRGB=null;tin
 
 /* ---- AR de piso: WebXR (hit-test + light-estimation + escala métrica real) con three.js ---- */
 const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip");
-let R,sc3,cam3,reticle,grp,spr,shd,shdProj,allyGrp,allySpr,allyShd,allyShdProj,allyTex=null,allyFr=[],allyFi=0,allyFt=0,dustGrp,dustTex=null,dustList=[],tex=null,lc,lcQ=null,ses=null,hit=null,probe=null,glBind=null,camRT=null,camSc=null,camCam=null,camThreeTex=null,camBuf=new Uint8Array(64),groundRGB=[.5,.5,.5],camBacklight=0,camRimRGB=[1,.96,.88],arLightDir={x:0,y:1,z:0,valid:false},camSampleBad=false,lightMode="none",lastCamSampleAt=0,lastCamOkAt=0,placed=false,fr=[],fi=0,ft=0;
+let R,sc3,cam3,reticle,grp,spr,shd,shdProj,allyGrp,allySpr,allyShd,allyShdProj,allyTex=null,allyFr=[],allyFi=0,allyFt=0,dustGrp,dustTex=null,dustList=[],tex=null,lc,lcQ=null,ses=null,hit=null,probe=null,glBind=null,camRT=null,camSc=null,camCam=null,camThreeTex=null,camBuf=new Uint8Array(64),groundRGB=[.5,.5,.5],camBacklight=0,camRimRGB=[1,.96,.88],arLightDir={x:0,y:1,z:0,valid:false},depthTex=null,depthW=0,depthH=0,depthMat4=null,depthRawToMeters=.001,depthReady=false,lastDepthInfo=null,camSampleBad=false,lightMode="none",lastCamSampleAt=0,lastCamOkAt=0,placed=false,fr=[],fi=0,ft=0;
 let battleActive=false, battleUI=null, battleVFX=null, wildBush=null, arCompanion=null, handPet=null, onboardingUI=null, lastViewerPos=null, lastViewerFwd=null;
 let allyCurrent={name:"",id:"",src:"",cors:true,heightMeters:0.7,weightKg:15,floatHint:"auto"};
 const sheetCache=new Map(); // Cache GPU de sheets decodificados (front/back) para cambio instantáneo
@@ -730,7 +735,8 @@ function initGL(){
  shd=new THREE.Mesh(flat(new THREE.PlaneGeometry(1,1)),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,
   map:cTex(128,128,x=>{const g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,"#000");g.addColorStop(.55,"#000");g.addColorStop(1,"rgba(0,0,0,0)");x.fillStyle=g;x.fillRect(0,0,128,128)})}));
  shd.renderOrder=2;
- // Helper para crear material shader con gradiente de luz de 4 esquinas + backlighting (borde iluminado + frente oscurecido)
+ // Helper para crear material shader con gradiente de luz de 4 esquinas + backlighting + oclusión AR por profundidad (WebXR depth-sensing)
+ if(!depthMat4)depthMat4=new THREE.Matrix4();
  const makeLitSpriteMat=()=>new THREE.ShaderMaterial({
   uniforms:{
    tMap:{value:null},
@@ -745,15 +751,32 @@ function initGL(){
    uTintAmt:{value:0},
    uBacklight:{value:0},
    uRimColor:{value:new THREE.Color(1,0.96,0.88)},
-   uTexel:{value:new THREE.Vector2(0.018,0.018)}
+   uTexel:{value:new THREE.Vector2(0.018,0.018)},
+   uDepthMap:{value:null},
+   uDepthOn:{value:0},
+   uDepthMat:{value:depthMat4},
+   uRawToMeters:{value:0.001}
   },
-  vertexShader:"varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
+  vertexShader:`
+   varying vec2 vUv;
+   varying vec2 vScreenUv;
+   varying float vViewDepth;
+   void main(){
+    vUv=uv;
+    vec4 mvPos=modelViewMatrix*vec4(position,1.0);
+    vViewDepth=-mvPos.z;
+    vec4 clip=projectionMatrix*mvPos;
+    vScreenUv=(clip.xy/clip.w)*0.5+0.5;
+    gl_Position=clip;
+   }`,
   fragmentShader:`
-   uniform sampler2D tMap;
+   uniform sampler2D tMap,uDepthMap;
    uniform vec2 uFrame,uTexel;
    uniform vec3 uTL,uTR,uBL,uBR,uTintColor,uRimColor;
-   uniform float uFlash,uClipY,uTintAmt,uBacklight;
-   varying vec2 vUv;
+   uniform mat4 uDepthMat;
+   uniform float uFlash,uClipY,uTintAmt,uBacklight,uDepthOn,uRawToMeters;
+   varying vec2 vUv,vScreenUv;
+   varying float vViewDepth;
    float aAt(vec2 uv){
     if(uv.x<0.0||uv.x>1.0||uv.y<uClipY||uv.y>1.0)return 0.0;
     return step(0.5,texture2D(tMap,vec2(uFrame.x+uv.x*uFrame.y,uv.y)).a);
@@ -762,6 +785,15 @@ function initGL(){
     if(vUv.y<uClipY)discard;
     vec4 c=texture2D(tMap,vec2(uFrame.x+vUv.x*uFrame.y,vUv.y));
     if(c.a<0.5)discard;
+    if(uDepthOn>0.5){
+     // Oclusión AR real: si un objeto físico (mesa, pared, tu mano) está más cerca que el sprite, se oculta
+     vec2 duv=(uDepthMat*vec4(vScreenUv,0.0,1.0)).xy;
+     if(duv.x>=0.0&&duv.x<=1.0&&duv.y>=0.0&&duv.y<=1.0){
+      vec4 dt=texture2D(uDepthMap,duv);
+      float realD=(dt.r*255.0+dt.a*255.0*256.0)*uRawToMeters;
+      if(realD>0.12&&realD<vViewDepth-0.06)discard;
+     }
+    }
     vec3 topC=mix(uTL,uTR,vUv.x);
     vec3 botC=mix(uBL,uBR,vUv.x);
     vec3 lit=mix(botC,topC,vUv.y);
@@ -1268,6 +1300,36 @@ function onFrame(t,frame){
     arTip.textContent="Apuntá al piso y mové el celular despacio para detectar una superficie horizontal.";
    }
   }
+  // WebXR Depth Sensing (ARCore Depth API): oclusión real en GPU + detección liviana de mano sobre el Pokémon
+  lastDepthInfo=null;
+  const xrView=vp&&vp.views&&vp.views[0];
+  if(xrView&&frame.getDepthInformation){
+   try{
+    const dInfo=frame.getDepthInformation(xrView);
+    if(dInfo&&dInfo.data){
+     lastDepthInfo=dInfo;
+     depthReady=true;
+     depthRawToMeters=dInfo.rawValueToMeters||.001;
+     if(dInfo.normDepthBufferFromNormView&&dInfo.normDepthBufferFromNormView.matrix&&depthMat4){
+      depthMat4.fromArray(dInfo.normDepthBufferFromNormView.matrix);
+     }
+     if(ses&&ses.depthDataFormat==="luminance-alpha"){
+      const rawBytes=new Uint8Array(dInfo.data);
+      if(!depthTex||depthW!==dInfo.width||depthH!==dInfo.height){
+       if(depthTex)depthTex.dispose();
+       depthW=dInfo.width; depthH=dInfo.height;
+       depthTex=new THREE.DataTexture(new Uint8Array(rawBytes),depthW,depthH,THREE.LuminanceAlphaFormat,THREE.UnsignedByteType);
+       depthTex.magFilter=depthTex.minFilter=THREE.NearestFilter;
+       depthTex.generateMipmaps=false;
+       depthTex.flipY=false;
+      }else{
+       depthTex.image.data.set(rawBytes);
+      }
+      depthTex.needsUpdate=true;
+     }
+    }
+   }catch(_){}
+  }
   // Prioridad: muestreo directo de la cámara AR en vivo; siempre leemos primaryLightDirection si ARCore la provee
   const camOk=sampleXRCamera(frame,vp);
   if(probe){
@@ -1366,9 +1428,13 @@ function onFrame(t,frame){
   }
   const compOut=arCompanion?arCompanion.update(dt,lastViewerPos,R.xr.getCamera(cam3),battleActive):{happyHopY:0};
   if(!battleActive&&compOut.happyHopY)extraY+=compOut.happyHopY;
-  if(!battleActive&&handPet&&handPet.isActive()&&camThreeTex&&camSc&&camCam&&lastViewerPos){
+  if(!battleActive&&handPet&&handPet.isActive()&&lastViewerPos){
+   const xrCam=R.xr.getCamera(cam3);
+   const headPos=new THREE.Vector3(grp.position.x,grp.position.y+extraY+targetHeightM*.78,grp.position.z);
+   headPos.project(xrCam);
+   const headProj={x:(headPos.x+1)*.5,y:(1-headPos.y)*.5,inFront:headPos.z>=-1&&headPos.z<=1};
    const dMon=Math.hypot(grp.position.x-lastViewerPos.x,grp.position.z-lastViewerPos.z);
-   handPet.update(R,camThreeTex,camSc,camCam,arCompanion?arCompanion.getLastProj():null,dMon);
+   handPet.update(dt,lastDepthInfo,headProj,dMon);
   }
   if(!battleActive&&followMoveAnim.active&&followMoveAnim.from&&followMoveAnim.to){
    followMoveAnim.t+=dt;
@@ -1440,6 +1506,10 @@ function onFrame(t,frame){
   spr.material.uniforms.uBacklight.value=wLit.blAmt;
   spr.material.uniforms.uRimColor.value.setRGB(camRimRGB[0],camRimRGB[1],camRimRGB[2]);
   spr.material.uniforms.uTexel.value.set(1.6/Math.max(16,pw),1.6/Math.max(16,ph));
+  const useDepth=(arOcclusion&&depthReady&&depthTex)?1:0;
+  spr.material.uniforms.uDepthMap.value=depthTex;
+  spr.material.uniforms.uDepthOn.value=useDepth;
+  spr.material.uniforms.uRawToMeters.value=depthRawToMeters;
   const shFactor=extraY>0?1/(1+extraY*(flt?.65:1.1)):1;
   const sw=visW*.85*S["shadow.sx"]*shFactor*(1-wClip)*wCapSc;
   const shOp=S["shadow.op"]*(extraY>0?Math.max(.32,shFactor):1)*(1-wClip)*wCapSc;
@@ -1529,6 +1599,9 @@ function onFrame(t,frame){
    allySpr.material.uniforms.uBacklight.value=aLit.blAmt;
    allySpr.material.uniforms.uRimColor.value.setRGB(camRimRGB[0],camRimRGB[1],camRimRGB[2]);
    allySpr.material.uniforms.uTexel.value.set(1.6/Math.max(16,apw),1.6/Math.max(16,aph));
+   allySpr.material.uniforms.uDepthMap.value=depthTex;
+   allySpr.material.uniforms.uDepthOn.value=useDepth;
+   allySpr.material.uniforms.uRawToMeters.value=depthRawToMeters;
    const aShF=aExtraY>0?1/(1+aExtraY*(aFlt?.65:1.1)):1;
    const aSw=aVisW*.85*S["shadow.sx"]*aShF*(1-aClip)*rSc;
    const aShOp=S["shadow.op"]*(aExtraY>0?Math.max(.32,aShF):1)*(1-aClip)*rSc;
@@ -1626,9 +1699,15 @@ async function startAR(){
  if(!window.THREE){say("No cargó three.js (revisá la conexión).");return}
  stopCam();initGL();say("");
  try{
-  ses=await navigator.xr.requestSession("immersive-ar",{requiredFeatures:["hit-test"],optionalFeatures:["dom-overlay","light-estimation","camera-access"],domOverlay:{root:arUI}});
+  ses=await navigator.xr.requestSession("immersive-ar",{
+   requiredFeatures:["hit-test"],
+   optionalFeatures:["dom-overlay","light-estimation","camera-access","depth-sensing"],
+   domOverlay:{root:arUI},
+   depthSensing:{usagePreference:["cpu-optimized"],dataFormatPreference:["luminance-alpha","float32"]}
+  });
  }catch(e){say("No se pudo iniciar el AR: "+(e.message||e.name));return}
- ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;lightMode="none";if(wildBush)wildBush.clear();if(arCompanion)arCompanion.clear();if(handPet)handPet.stop();const bHud=$("arBushHud");if(bHud)bHud.hidden=true;moveBattleDomToAR(false);arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
+ depthReady=false; lastDepthInfo=null;
+ ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;depthReady=false;lastDepthInfo=null;lightMode="none";if(wildBush)wildBush.clear();if(arCompanion)arCompanion.clear();if(handPet)handPet.stop();const bHud=$("arBushHud");if(bHud)bHud.hidden=true;moveBattleDomToAR(false);arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
  ses.addEventListener("select",()=>{
   if(!placed&&tex&&reticle.visible){
    const anchor=new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
@@ -1812,7 +1891,7 @@ async function init(){
  };
  handPet=window.ARHandPet?ARHandPet.createHandPetController({
   hudEl:$("arHandHud"),
-  canAccessCamera:()=>Boolean(!camSampleBad&&camThreeTex&&camSc&&camCam),
+  hasDepth:()=>Boolean(depthReady||lastDepthInfo),
   onPetDetected:()=>{ if(arCompanion)arCompanion.petPokemon(); },
   toast:(t)=>arMsg(t)
  }):null;
@@ -2068,6 +2147,8 @@ async function init(){
   },
   getDynamicShadows: () => dynShadows,
   setDynamicShadows: (v) => setDynamicShadows(v),
+  getArOcclusion: () => arOcclusion,
+  setArOcclusion: (v) => setArOcclusion(v),
  });
 }
 function arMsg(t){arTip.textContent=t;arTip.style.display="block";clearTimeout(arMsg.t);if(placed)arMsg.t=setTimeout(()=>arTip.style.display="none",5000)}
