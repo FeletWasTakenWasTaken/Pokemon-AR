@@ -634,21 +634,24 @@
         slot.addEventListener("pointerdown", (ev) => {
           if (ev.button !== 0 && ev.pointerType === "mouse") return;
           if (save.party.length < 2) return;
+          const pointerId = ev.pointerId;
           const startX = ev.clientX;
           const startY = ev.clientY;
           let dragging = false;
           let ghost = null;
           let targetIdx = -1;
           dragMoved = false;
+          try { slot.setPointerCapture(pointerId); } catch (_) {}
 
           const clearHighlights = () => {
             grid.querySelectorAll(".bw-slot.drop-target").forEach((el) => el.classList.remove("drop-target"));
           };
 
           const onMove = (me) => {
+            if (me.pointerId !== pointerId) return;
             const dx = me.clientX - startX;
             const dy = me.clientY - startY;
-            if (!dragging && Math.hypot(dx, dy) > 10) {
+            if (!dragging && Math.hypot(dx, dy) > 8) {
               dragging = true;
               dragMoved = true;
               slot.classList.add("dragging");
@@ -675,10 +678,15 @@
             }
           };
 
-          const onUp = () => {
+          const onUp = (ue) => {
+            if (ue && ue.pointerId !== undefined && ue.pointerId !== pointerId) return;
+            slot.removeEventListener("pointermove", onMove);
+            slot.removeEventListener("pointerup", onUp);
+            slot.removeEventListener("pointercancel", onUp);
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onUp);
+            try { slot.releasePointerCapture(pointerId); } catch (_) {}
             slot.classList.remove("dragging");
             clearHighlights();
             if (ghost) ghost.remove();
@@ -696,6 +704,9 @@
             }
           };
 
+          slot.addEventListener("pointermove", onMove, { passive: false });
+          slot.addEventListener("pointerup", onUp);
+          slot.addEventListener("pointercancel", onUp);
           window.addEventListener("pointermove", onMove, { passive: false });
           window.addEventListener("pointerup", onUp);
           window.addEventListener("pointercancel", onUp);
