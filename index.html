@@ -516,18 +516,18 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/type-chart.js?v=2"></script>
 <script src="src/battle/ai.js"></script>
 <script src="src/battle/engine.js?v=8"></script>
-<script src="src/battle/vfx.js?v=16"></script>
+<script src="src/battle/vfx.js?v=17"></script>
 <script src="src/ar/floor-map.js?v=1"></script>
 <script src="src/ar/wild-bush.js?v=3"></script>
 <script src="src/ar/wild-roam.js?v=3"></script>
-<script src="src/ar/companion.js?v=6"></script>
+<script src="src/ar/companion.js?v=7"></script>
 <script src="src/ar/hand-pet.js?v=5"></script>
 <script src="src/game/items.js?v=7"></script>
 <script src="src/game/world-env.js?v=1"></script>
 <script src="src/game/regions.js?v=5"></script>
 <script src="src/game/state.js?v=9"></script>
 <script src="src/ui/battle-ui.js?v=17"></script>
-<script src="src/ui/onboarding.js?v=25"></script>
+<script src="src/ui/onboarding.js?v=26"></script>
 <script>
 const $=id=>document.getElementById(id), root=document.documentElement;
 const img=$("img"), shadow=$("shadow"), shadowImg=$("shadowImg"), spriteEl=$("sprite");
@@ -696,6 +696,14 @@ const allyDropAnim={active:false,phase:"idle",t:0,y:0,vy:0,startY:0,squashT:0,sq
 const allyMoveAnim={active:false,from:null,to:null,t:0,dur:1.0,hops:4};
 const followMoveAnim={active:false,from:null,to:null,t:0,dur:1.0,hops:4};
 let lastFloorHitPos=null, tapRingMesh=null, tapRingT=0;
+const lastTapScreen={x:0.5,y:0.5,t:0};
+window.addEventListener("pointerdown",(e)=>{
+ if(window.innerWidth>0&&window.innerHeight>0){
+  lastTapScreen.x=e.clientX/window.innerWidth;
+  lastTapScreen.y=e.clientY/window.innerHeight;
+  lastTapScreen.t=performance.now();
+ }
+},{passive:true});
 let pendingBushPos=null;
 const gridFade={active:false,t:0,dur:1.0};
 let arScaleMul=1; // 1.0 = escala 1:1 real según altura de pokemondb.net
@@ -1471,6 +1479,12 @@ function onFrame(t,frame){
     if(u>=1){dropAnim.active=false;dropAnim.phase="idle"}
    }
   }
+  spr.userData.visBox={
+   w:visW*sxMul,
+   h:targetHeightM*syMul,
+   baseY:grp.position.y+extraY+S["sprite.lift"]*.004,
+   offX:S["sprite.x"]*.004
+  };
   const compOut=arCompanion?arCompanion.update(dt,lastViewerPos,R.xr.getCamera(cam3),battleActive):{happyHopY:0};
   if(!battleActive&&compOut.happyHopY)extraY+=compOut.happyHopY;
   if(!battleActive&&handPet&&handPet.isActive()&&lastDepthInfo&&lastViewerPos){
@@ -1770,7 +1784,7 @@ async function startAR(){
  if(!ses){say("No se pudo iniciar el AR: "+((lastErr&&(lastErr.message||lastErr.name))||"permiso o dispositivo no compatible"));return}
  depthReady=false; lastDepthInfo=null;
  ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;depthReady=false;lastDepthInfo=null;lightMode="none";if(floorMap)floorMap.clear();if(wildBush)wildBush.clear();if(wildRoam)wildRoam.clear();if(arCompanion)arCompanion.clear();if(handPet)handPet.stop();const bHud=$("arBushHud");if(bHud)bHud.hidden=true;moveBattleDomToAR(false);arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
- ses.addEventListener("select",()=>{
+ ses.addEventListener("select",(ev)=>{
   if(!placed&&tex&&reticle.visible){
    const anchor=new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
    if(floorMap)floorMap.seedAnchor(anchor);
@@ -1780,6 +1794,29 @@ async function startAR(){
   }
   if(placed&&!battleActive){
    if(arCompanion&&arCompanion.isTouchPetActive&&arCompanion.isTouchPetActive())return;
+   // Extract the exact 3D tap ray from WebXR targetRaySpace (or fallback to exact screen touch ray)
+   let tapRay=null;
+   try{
+    const refSpace=R.xr.getReferenceSpace();
+    if(ev&&ev.frame&&ev.inputSource&&ev.inputSource.targetRaySpace&&refSpace){
+     const rayPose=ev.frame.getPose(ev.inputSource.targetRaySpace,refSpace);
+     if(rayPose){
+      const p=rayPose.transform.position;
+      const q=rayPose.transform.orientation;
+      const origin=new THREE.Vector3(p.x,p.y,p.z);
+      const dir=new THREE.Vector3(0,0,-1).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w)).normalize();
+      tapRay={origin,dir,screenX:lastTapScreen.x,screenY:lastTapScreen.y};
+     }
+    }
+   }catch(_){}
+   if(!tapRay&&performance.now()-lastTapScreen.t<600){
+    try{
+     const rc=new THREE.Raycaster();
+     const xrCam=R.xr.getCamera(cam3);
+     rc.setFromCamera(new THREE.Vector2(lastTapScreen.x*2-1,-(lastTapScreen.y*2-1)),xrCam);
+     tapRay={origin:rc.ray.origin.clone(),dir:rc.ray.direction.clone().normalize(),screenX:lastTapScreen.x,screenY:lastTapScreen.y};
+    }catch(_){}
+   }
    if(wildBush&&wildBush.isActive()){
     const res=wildBush.tryTap({isXRSelect:true});
     if(res.handled){
@@ -1812,17 +1849,27 @@ async function startAR(){
      return;
     }
    }
-   // Si tocás directamente a tu Pokémon en AR, abre su menú de interacción (seguir, hablar, acariciar, buscar)
-   if(arCompanion&&arCompanion.tryTapPokemon())return;
+   // Exact sprite-sized hitbox check using the actual 3D tap ray
+   if(arCompanion&&arCompanion.tryTapPokemon(tapRay))return;
    if(arCompanion&&arCompanion.isMenuOpen()){arCompanion.closeMenu();return;}
-   // Seguimiento AR: si tocás el piso fuera de combate, tu Pokémon camina (saltitos) o vuela hasta ahí
+   // Exact tap-to-move: intersect the actual finger tap ray with the horizontal floor plane
+   const floorY=(floorMap&&floorMap.getFloorY()!==null)?floorMap.getFloorY():grp.position.y;
    let dest=null;
-   if(lastFloorHitPos){
-    dest=new THREE.Vector3(lastFloorHitPos.x, grp.position.y, lastFloorHitPos.z);
-   }else if(lastViewerPos&&lastViewerFwd&&lastViewerFwd.y<-0.08){
-    const tPlane=(grp.position.y-lastViewerPos.y)/lastViewerFwd.y;
+   if(tapRay&&tapRay.dir&&tapRay.dir.y<-0.035){
+    const tPlane=(floorY-tapRay.origin.y)/tapRay.dir.y;
+    if(tPlane>0.25&&tPlane<9.0){
+     dest=new THREE.Vector3(
+      tapRay.origin.x+tapRay.dir.x*tPlane,
+      floorY,
+      tapRay.origin.z+tapRay.dir.z*tPlane
+     );
+    }
+   }else if(!tapRay&&lastFloorHitPos){
+    dest=new THREE.Vector3(lastFloorHitPos.x,floorY,lastFloorHitPos.z);
+   }else if(!tapRay&&lastViewerPos&&lastViewerFwd&&lastViewerFwd.y<-0.08){
+    const tPlane=(floorY-lastViewerPos.y)/lastViewerFwd.y;
     if(tPlane>0.3&&tPlane<6.0){
-     dest=new THREE.Vector3(lastViewerPos.x+lastViewerFwd.x*tPlane, grp.position.y, lastViewerPos.z+lastViewerFwd.z*tPlane);
+     dest=new THREE.Vector3(lastViewerPos.x+lastViewerFwd.x*tPlane,floorY,lastViewerPos.z+lastViewerFwd.z*tPlane);
     }
    }
    if(dest){
@@ -2009,6 +2056,7 @@ async function init(){
  arCompanion=ARCompanion.createCompanionController({
   getScene:()=>sc3,
   getMonGrp:()=>grp,
+  getMonVisBox:()=>(spr&&spr.userData&&spr.userData.visBox)||null,
   getCamPos:()=>lastViewerPos,
   getMonHeight:()=>(current.heightMeters||PokemonDB.DEFAULT_HEIGHT_M)*terrainEst.meterWorldUnit*arScaleMul,
   isMoving:()=>followMoveAnim.active,
@@ -2216,7 +2264,7 @@ async function init(){
    if(allyGrp)allyGrp.visible=false;
    if(onboardingUI)onboardingUI.refreshTrainerBar();
    const saveAfter=GameState.loadSave();
-   const leadMon=(saveAfter&&saveAfter.party&&saveAfter.party[0])||playerMon;
+   const leadMon=(saveAfter&&saveAfter.party&&(saveAfter.party.find(p=>(p.hp??1)>0)||saveAfter.party[0]))||playerMon;
    if(leadMon){
     await load(leadMon.id, Boolean(leadMon.shiny));
     if(ses){

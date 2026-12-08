@@ -768,8 +768,9 @@
               refreshTrainerBar();
               openPartyModal(-1);
               const updated = global.GameState.loadSave();
-              if (updated && updated.party[0]) {
-                hooks.showPokemon(updated.party[0].id, updated.party[0].shiny, { silent: true });
+              const nextLead = updated && updated.party && (updated.party.find((p) => (p.hp ?? 1) > 0) || updated.party[0]);
+              if (nextLead) {
+                hooks.showPokemon(nextLead.id, nextLead.shiny, { silent: true });
               }
             }
           };
@@ -1117,7 +1118,7 @@
     const existing = global.GameState.loadSave();
     if (existing) {
       refreshTrainerBar();
-      const lead = existing.party[0];
+      const lead = existing.party.find((p) => (p.hp ?? 1) > 0) || existing.party[0];
       hooks.showPokemon(lead.id, lead.shiny, { silent: true });
     } else {
       openOnboarding();

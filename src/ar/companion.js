@@ -198,7 +198,8 @@
 
     function getLeadMon() {
       const save = global.GameState && global.GameState.loadSave();
-      return (save && save.party && save.party[0]) || null;
+      if (!save || !save.party || !save.party.length) return null;
+      return save.party.find((p) => (p.hp ?? 1) > 0) || save.party[0];
     }
 
     function closeMenu() {
@@ -353,10 +354,47 @@
       return true;
     }
 
-    function tryTapPokemon() {
+    function tryTapPokemon(tapRay) {
       const grp = env.getMonGrp();
       if (!grp || !grp.visible) return false;
-      if (lastProj.inFront && Math.hypot(lastProj.x - 0.5, lastProj.y - 0.5) < 0.30) {
+      const camPos = env.getCamPos ? env.getCamPos() : null;
+      const box = env.getMonVisBox ? env.getMonVisBox() : null;
+      const visW = box && box.w > 0 ? box.w : Math.max(0.22, env.getMonHeight() * 0.85);
+      const visH = box && box.h > 0 ? box.h : Math.max(0.22, env.getMonHeight());
+      const baseY = box && Number.isFinite(box.baseY) ? box.baseY : grp.position.y;
+      const cx = grp.position.x + (box && Number.isFinite(box.offX) ? box.offX : 0);
+      const cy = baseY + visH * 0.5;
+      const cz = grp.position.z;
+
+      let hit = false;
+      if (tapRay && tapRay.origin && tapRay.dir && camPos) {
+        // Exact 3D ray intersection against the sprite's vertical billboard quad (exact opaque width & height)
+        const nx = camPos.x - cx;
+        const nz = camPos.z - cz;
+        const nLen = Math.hypot(nx, nz) || 1;
+        const fnx = nx / nLen, fnz = nz / nLen;
+        // Billboard horizontal right axis perpendicular to facing normal in XZ
+        const rx = fnz, rz = -fnx;
+        const denom = tapRay.dir.x * fnx + tapRay.dir.z * fnz;
+        if (Math.abs(denom) > 1e-4) {
+          const t = ((cx - tapRay.origin.x) * fnx + (cz - tapRay.origin.z) * fnz) / denom;
+          if (t > 0.05 && t < 12.0) {
+            const hx = tapRay.origin.x + tapRay.dir.x * t - cx;
+            const hy = tapRay.origin.y + tapRay.dir.y * t - cy;
+            const hz = tapRay.origin.z + tapRay.dir.z * t - cz;
+            const localX = hx * rx + hz * rz;
+            if (Math.abs(localX) <= visW * 0.5 && Math.abs(hy) <= visH * 0.5) {
+              hit = true;
+            }
+          }
+        }
+      } else if (lastProj.inFront && lastProj.halfW > 0 && lastProj.halfH > 0) {
+        const tx = tapRay && Number.isFinite(tapRay.screenX) ? tapRay.screenX : 0.5;
+        const ty = tapRay && Number.isFinite(tapRay.screenY) ? tapRay.screenY : 0.5;
+        hit = Math.abs(tx - lastProj.x) <= lastProj.halfW && Math.abs(ty - lastProj.y) <= lastProj.halfH;
+      }
+
+      if (hit) {
         if (menuOpen) closeMenu();
         else openMenu();
         return true;
@@ -407,15 +445,34 @@
         return { happyHopY: 0 };
       }
 
-      // Proyectar centro del Pokémon a pantalla para detectar toque directo
+      // Proyectar centro y caja exacta del sprite del Pokémon a pantalla
       if (cam3) {
-        const hM = env.getMonHeight();
-        const proj = new THREE.Vector3(grp.position.x, grp.position.y + hM * 0.5, grp.position.z);
-        proj.project(cam3);
+        const box = env.getMonVisBox ? env.getMonVisBox() : null;
+        const visW = box && box.w > 0 ? box.w : Math.max(0.22, env.getMonHeight() * 0.85);
+        const visH = box && box.h > 0 ? box.h : Math.max(0.22, env.getMonHeight());
+        const baseY = box && Number.isFinite(box.baseY) ? box.baseY : grp.position.y;
+        const cx = grp.position.x + (box && Number.isFinite(box.offX) ? box.offX : 0);
+        const cy = baseY + visH * 0.5;
+        const cz = grp.position.z;
+        const proj = new THREE.Vector3(cx, cy, cz).project(cam3);
+        const inFront = proj.z >= -1 && proj.z <= 1;
+        let halfW = 0.08, halfH = 0.10;
+        if (inFront) {
+          const nx = camPos.x - cx, nz = camPos.z - cz;
+          const nLen = Math.hypot(nx, nz) || 1;
+          const rx = (nz / nLen) * (visW * 0.5);
+          const rz = -(nx / nLen) * (visW * 0.5);
+          const pRight = new THREE.Vector3(cx + rx, cy, cz + rz).project(cam3);
+          const pTop = new THREE.Vector3(cx, cy + visH * 0.5, cz).project(cam3);
+          halfW = Math.max(0.02, Math.abs((pRight.x - proj.x) * 0.5));
+          halfH = Math.max(0.02, Math.abs((pTop.y - proj.y) * 0.5));
+        }
         lastProj = {
           x: (proj.x + 1) * 0.5,
           y: (1 - proj.y) * 0.5,
-          inFront: proj.z >= -1 && proj.z <= 1,
+          halfW,
+          halfH,
+          inFront,
         };
       }
 
@@ -565,7 +622,9 @@
         if (!lastProj.inFront) return false;
         const px = lastProj.x * window.innerWidth;
         const py = lastProj.y * window.innerHeight;
-        return Math.hypot(cx - px, cy - py) <= Math.max(115, Math.min(185, window.innerWidth * 0.34));
+        const hw = Math.max(36, (lastProj.halfW || 0.12) * window.innerWidth * 1.15);
+        const hh = Math.max(36, (lastProj.halfH || 0.12) * window.innerHeight * 1.15);
+        return Math.abs(cx - px) <= hw && Math.abs(cy - py) <= hh;
       };
 
       const onDown = (ev) => {

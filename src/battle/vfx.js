@@ -303,13 +303,29 @@
     let rockTex = null, slashTex = null, fangTopTex = null, fangBotTex = null, boltTex = null, flameTex = null;
     let subFrontTex = null, subBackTex = null, wildSubMesh = null, allySubMesh = null;
     let starDataUrl = null, rockDataUrl = null, boltDataUrl = null, flameDataUrl = null;
-    let ballSheetTex = null;
+    let ballSheetImg = null;
+    let ballSheetReady = false;
+    const pendingBallClones = [];
     const active3D = [];
 
     // Gen 4 (DPPt/HGSS) 28-Poké-Ball × 32-frame spritesheet (normalized UVs: works at any resolution)
     const BALL_SHEET_URL = "assets/ui/pokeballs-sheet.png?v=4";
     const BALL_SHEET_COLS = 28;
     const BALL_SHEET_ROWS = 32;
+
+    // Eagerly preload the spritesheet at startup so the very first throw/capture is instant & visible
+    const _preloadBallSheet = new Image();
+    _preloadBallSheet.crossOrigin = "anonymous";
+    _preloadBallSheet.onload = () => {
+      ballSheetImg = _preloadBallSheet;
+      ballSheetReady = true;
+      for (const t of pendingBallClones) {
+        t.image = _preloadBallSheet;
+        t.needsUpdate = true;
+      }
+      pendingBallClones.length = 0;
+    };
+    _preloadBallSheet.src = BALL_SHEET_URL;
     const BALL_COLS = {
       pokeball: 0, greatball: 1, ultraball: 2, masterball: 3,
       premierball: 4, cherishball: 5, luxuryball: 6, nestball: 7,
@@ -432,13 +448,6 @@
         flameTex = mkPxTex(makeFlameCanvas());
         starTex = mkPxTex(makeStarCanvas());
         const loader = new THREE.TextureLoader();
-        ballSheetTex = loader.load(BALL_SHEET_URL, (t) => {
-          t.magFilter = t.minFilter = THREE.NearestFilter;
-          t.generateMipmaps = false;
-          t.needsUpdate = true;
-        });
-        ballSheetTex.magFilter = ballSheetTex.minFilter = THREE.NearestFilter;
-        ballSheetTex.generateMipmaps = false;
         subFrontTex = loader.load("assets/ui/substitute-front.png?v=1");
         subFrontTex.magFilter = subFrontTex.minFilter = THREE.NearestFilter;
         subFrontTex.generateMipmaps = false;
@@ -668,14 +677,18 @@
     }
 
     function spawnBall3D(fromPos, toPos, mode, ballId = "pokeball") {
-      if (!ensure3D() || !ballSheetTex) return null;
+      if (!ensure3D()) return null;
       const col = getBallCol(ballId);
-      const tex = ballSheetTex.clone();
+      const tex = new THREE.Texture(ballSheetReady ? ballSheetImg : undefined);
       tex.magFilter = tex.minFilter = THREE.NearestFilter;
       tex.generateMipmaps = false;
       tex.repeat.set(1 / BALL_SHEET_COLS, 1 / BALL_SHEET_ROWS);
       tex.offset.set(col / BALL_SHEET_COLS, (BALL_SHEET_ROWS - 1) / BALL_SHEET_ROWS);
-      tex.needsUpdate = true;
+      if (ballSheetReady) {
+        tex.needsUpdate = true;
+      } else {
+        pendingBallClones.push(tex);
+      }
       // 14px ball inside 64px cell (~22%): 0.48m plane yields ~0.105m Poké Ball + full DPPt particle halo
       const geo = new THREE.PlaneGeometry(0.48, 0.48);
       const mat = new THREE.MeshBasicMaterial({
