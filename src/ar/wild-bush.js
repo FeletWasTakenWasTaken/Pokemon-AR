@@ -183,20 +183,37 @@
       if (bushGrp) spawnLeaves(bushGrp.position, burstCount);
     }
 
-    async function spawn({ mon, spriteSrc, floorY, playerPos }) {
+    async function spawn({ mon, spriteSrc, floorY, playerPos, partnerPos }) {
       const sc3 = env.getScene();
       if (!sc3 || !playerPos) return false;
       clearBushOnly();
       ensureTextures();
 
+      let bx, bz, by = floorY;
+      if (env.floorMap) {
+        const avoid = partnerPos ? [partnerPos] : [];
+        const found = env.floorMap.pickSpawnPoint({
+          viewerPos: playerPos,
+          minDist: 1.45,
+          maxDist: 3.4,
+          avoidPositions: avoid,
+          minSeparation: 1.0,
+        });
+        if (!found) return { ok: false, reason: "no_floor" };
+        bx = found.pos.x;
+        by = found.pos.y;
+        bz = found.pos.z;
+      } else {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = MIN_SPAWN_M + Math.random() * (MAX_SPAWN_M - MIN_SPAWN_M);
+        bx = playerPos.x + Math.cos(ang) * dist;
+        bz = playerPos.z + Math.sin(ang) * dist;
+      }
+
       wildMon = mon;
-      const ang = Math.random() * Math.PI * 2;
-      const dist = MIN_SPAWN_M + Math.random() * (MAX_SPAWN_M - MIN_SPAWN_M);
-      const bx = playerPos.x + Math.cos(ang) * dist;
-      const bz = playerPos.z + Math.sin(ang) * dist;
 
       bushGrp = new THREE.Group();
-      bushGrp.position.set(bx, floorY, bz);
+      bushGrp.position.set(bx, by, bz);
 
       // Sombra en el suelo
       const shdGeo = new THREE.PlaneGeometry(0.95, 0.55);

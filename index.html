@@ -511,8 +511,9 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/ai.js"></script>
 <script src="src/battle/engine.js?v=8"></script>
 <script src="src/battle/vfx.js?v=12"></script>
-<script src="src/ar/wild-bush.js?v=2"></script>
-<script src="src/ar/wild-roam.js?v=1"></script>
+<script src="src/ar/floor-map.js?v=1"></script>
+<script src="src/ar/wild-bush.js?v=3"></script>
+<script src="src/ar/wild-roam.js?v=2"></script>
 <script src="src/ar/companion.js?v=6"></script>
 <script src="src/ar/hand-pet.js?v=5"></script>
 <script src="src/game/items.js?v=7"></script>
@@ -675,7 +676,7 @@ function stopSampling(){clearInterval(sampTimer);sampTimer=null;lastRGB=null;tin
 /* ---- AR de piso: WebXR (hit-test + light-estimation + escala métrica real) con three.js ---- */
 const arBtn=$("arBtn"), arUI=$("arUI"), arTip=$("arTip");
 let R,sc3,cam3,reticle,grp,spr,shd,shdProj,allyGrp,allySpr,allyShd,allyShdProj,allyTex=null,allyFr=[],allyFi=0,allyFt=0,dustGrp,dustTex=null,dustList=[],tex=null,lc,lcQ=null,ses=null,hit=null,probe=null,glBind=null,camRT=null,camSc=null,camCam=null,camThreeTex=null,camBuf=new Uint8Array(64),groundRGB=[.5,.5,.5],camBacklight=0,camRimRGB=[1,.96,.88],arLightDir={x:0,y:1,z:0,valid:false},depthTex=null,depthW=0,depthH=0,depthMat4=null,depthRawToMeters=.001,depthReady=false,lastDepthInfo=null,camSampleBad=false,lightMode="none",lastCamSampleAt=0,lastCamOkAt=0,placed=false,fr=[],fi=0,ft=0;
-let battleActive=false, battleUI=null, battleVFX=null, wildBush=null, wildRoam=null, arCompanion=null, handPet=null, onboardingUI=null, lastViewerPos=null, lastViewerFwd=null;
+let battleActive=false, battleUI=null, battleVFX=null, floorMap=null, wildBush=null, wildRoam=null, arCompanion=null, handPet=null, onboardingUI=null, lastViewerPos=null, lastViewerFwd=null;
 let allyCurrent={name:"",id:"",src:"",cors:true,heightMeters:0.7,weightKg:15,floatHint:"auto"};
 const sheetCache=new Map(); // Cache GPU de sheets decodificados (front/back) para cambio instantáneo
 const wildSheets={front:null,back:null,side:"front"};
@@ -1319,15 +1320,18 @@ function onFrame(t,frame){
    const o=vp.transform.orientation;
    lastViewerFwd=new THREE.Vector3(0,0,-1).applyQuaternion(new THREE.Quaternion(o.x,o.y,o.z,o.w));
   }
+  if(floorMap)floorMap.updatePlanes(frame,rs,lastViewerPos);
   if(hit){
    const hr=frame.getHitTestResults(hit), p=hr.length&&hr[0].getPose(rs);
-   if(p&&p.transform.matrix[5]>.8){
+   const validFloor=p&&(floorMap?floorMap.isValidHitPose(p,lastViewerPos):p.transform.matrix[5]>.965);
+   if(validFloor){
+    if(floorMap)floorMap.recordHit(p,lastViewerPos);
     lastFloorHitPos=new THREE.Vector3(p.transform.position.x,p.transform.position.y,p.transform.position.z);
     if(!placed){
      reticle.matrix.fromArray(p.transform.matrix);reticle.visible=true;
      updateTerrainEstimation(p,vp);
      const hTxt=(current.heightMeters||PokemonDB.DEFAULT_HEIGHT_M).toFixed(2);
-     arTip.textContent=battleActive?`Tocá el piso para iniciar el combate (2 m de distancia)`:`Tocá para colocar a ${current.name} (${hTxt} m reales)`;
+     arTip.textContent=battleActive?`Tap the floor to start battle (2 m range)`:`Tap the floor to place ${current.name} (${hTxt} m real scale)`;
     }
    }else if(!placed){
     reticle.visible=false;
@@ -1679,7 +1683,8 @@ function onFrame(t,frame){
     }
    }
    if(wildRoam&&!battleActive&&placed){
-    wildRoam.update(dt,lastViewerPos,lastViewerFwd,lc,xrCam,grp.position.y);
+    const fy=floorMap&&floorMap.getFloorY()!==null?floorMap.getFloorY():grp.position.y;
+    wildRoam.update(dt,lastViewerPos,lastViewerFwd,lc,xrCam,fy);
    }
   }
  }
@@ -1694,6 +1699,7 @@ function setPlaced(v){
   reticle.children[0].visible=true;
   reticle.children[0].material.opacity=.85;
   resetTerrainEst();clearDust();dropAnim.active=false;
+  if(floorMap)floorMap.clear();
   if(wildBush)wildBush.clear();
   if(wildRoam)wildRoam.clear();
   if(arCompanion)arCompanion.clear();
@@ -1739,8 +1745,8 @@ async function startAR(){
  // Cascada de compatibilidad WebXR: si un celular rechaza depth-sensing o camera-access por permisos/hardware,
  // cae automáticamente a una sesión AR limpia sin bloquear el inicio.
  const xrProfiles=[
-  { requiredFeatures:["hit-test"], optionalFeatures:["dom-overlay","light-estimation","camera-access","depth-sensing"], domOverlay:{root:arUI}, depthSensing:{usagePreference:["cpu-optimized","gpu-optimized"],dataFormatPreference:["luminance-alpha","float32"]} },
-  { requiredFeatures:["hit-test"], optionalFeatures:["dom-overlay","light-estimation","camera-access"], domOverlay:{root:arUI} },
+  { requiredFeatures:["hit-test"], optionalFeatures:["dom-overlay","light-estimation","camera-access","depth-sensing","plane-detection"], domOverlay:{root:arUI}, depthSensing:{usagePreference:["cpu-optimized","gpu-optimized"],dataFormatPreference:["luminance-alpha","float32"]} },
+  { requiredFeatures:["hit-test"], optionalFeatures:["dom-overlay","light-estimation","camera-access","plane-detection"], domOverlay:{root:arUI} },
   { requiredFeatures:["hit-test"], optionalFeatures:["dom-overlay","light-estimation"], domOverlay:{root:arUI} },
   { requiredFeatures:["hit-test"], optionalFeatures:["dom-overlay"], domOverlay:{root:arUI} }
  ];
@@ -1756,10 +1762,11 @@ async function startAR(){
  }
  if(!ses){say("No se pudo iniciar el AR: "+((lastErr&&(lastErr.message||lastErr.name))||"permiso o dispositivo no compatible"));return}
  depthReady=false; lastDepthInfo=null;
- ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;depthReady=false;lastDepthInfo=null;lightMode="none";if(wildBush)wildBush.clear();if(wildRoam)wildRoam.clear();if(arCompanion)arCompanion.clear();if(handPet)handPet.stop();const bHud=$("arBushHud");if(bHud)bHud.hidden=true;moveBattleDomToAR(false);arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
+ ses.addEventListener("end",()=>{ses=null;hit=null;probe=null;glBind=null;depthReady=false;lastDepthInfo=null;lightMode="none";if(floorMap)floorMap.clear();if(wildBush)wildBush.clear();if(wildRoam)wildRoam.clear();if(arCompanion)arCompanion.clear();if(handPet)handPet.stop();const bHud=$("arBushHud");if(bHud)bHud.hidden=true;moveBattleDomToAR(false);arUI.style.display="none";R.setAnimationLoop(null);setPlaced(false)});
  ses.addEventListener("select",()=>{
   if(!placed&&tex&&reticle.visible){
    const anchor=new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
+   if(floorMap)floorMap.seedAnchor(anchor);
    positionBattleArena(anchor);
    setPlaced(true);
    return;
@@ -1945,9 +1952,11 @@ async function init(){
   wildImg:img,
   allyImg
  });
- wildBush=ARWildBush.createWildBushController({ getScene:()=>sc3 });
+ floorMap=window.ARFloorMap?ARFloorMap.createFloorMap({ maxTiltDeg: 15 }):null;
+ wildBush=ARWildBush.createWildBushController({ getScene:()=>sc3, floorMap });
  wildRoam=window.ARWildRoam?ARWildRoam.createWildRoamController({
   getScene:()=>sc3,
+  floorMap,
   getPartnerPos:()=>(placed&&grp?grp.position:null),
   loadWildSheet:async (mon)=>{
    const f=await findSprite(mon.id,Boolean(mon.shiny));
@@ -2226,17 +2235,20 @@ async function init(){
      return;
     }
     if(!placed||!lastViewerPos){
-     arMsg("Primero colocá tu Pokémon en el piso para detectar el suelo.");
+     arMsg("Place your Pokémon on the floor first to detect the ground.");
      return;
     }
     const spr=await findSprite(wild.id, Boolean(wild.shiny));
-    const ok=await wildBush.spawn({
+    const res=await wildBush.spawn({
      mon: wild,
      spriteSrc: spr ? spr.src : `Sprites/${wild.id}.gif`,
-     floorY: grp.position.y,
+     floorY: floorMap&&floorMap.getFloorY()!==null?floorMap.getFloorY():grp.position.y,
      playerPos: lastViewerPos,
+     partnerPos: grp.position,
     });
-    if(ok){
+    if(res&&res.ok===false&&res.reason==="no_floor"){
+     arMsg("Scan a bit more floor around you first so the bush spawns on valid ground.");
+    }else if(res){
      arMsg("🌿 A bush is rustling nearby! Look at it and tap the screen.");
     }
     return;

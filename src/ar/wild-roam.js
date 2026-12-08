@@ -163,9 +163,23 @@
 
     function pickSpawnPosition(viewerPos, viewerFwd, floorY) {
       const partnerPos = env.getPartnerPos ? env.getPartnerPos() : null;
+      // Strict horizontal floor-map mode: only spawn on real detected floor points (never walls!)
+      if (env.floorMap) {
+        const avoid = [];
+        if (partnerPos) avoid.push(partnerPos);
+        for (const r of roamers) avoid.push(r.grp.position);
+        const found = env.floorMap.pickSpawnPoint({
+          viewerPos,
+          minDist: 1.45,
+          maxDist: SPAWN_MAX_M,
+          avoidPositions: avoid,
+          minSeparation: 1.25,
+        });
+        return found ? found.pos : null;
+      }
+
       const baseAng = viewerFwd ? Math.atan2(viewerFwd.x, viewerFwd.z) : 0;
       for (let attempt = 0; attempt < 12; attempt++) {
-        // Favor forward hemisphere first, then all around
         const spread = attempt < 6 ? (Math.random() - 0.5) * Math.PI * 1.15 : (Math.random() - 0.5) * Math.PI * 2;
         const ang = baseAng + spread;
         const dist = SPAWN_MIN_M + Math.random() * (SPAWN_MAX_M - SPAWN_MIN_M);
@@ -185,6 +199,12 @@
       if (spawning || paused) return null;
       const sc3 = env.getScene();
       if (!sc3 || !global.GameState || !viewerPos) return null;
+      const pos = pickSpawnPosition(viewerPos, viewerFwd, floorY);
+      if (!pos) {
+        // Not enough scanned horizontal floor yet — retry quickly once user looks around
+        spawnCooldown = 1.8;
+        return null;
+      }
       spawning = true;
       try {
         ensureSharedTextures();
@@ -197,7 +217,6 @@
           return null;
         }
 
-        const pos = pickSpawnPosition(viewerPos, viewerFwd, floorY);
         const grp = new THREE.Group();
         grp.position.copy(pos);
 
@@ -466,23 +485,36 @@
       } else {
         r.idleT -= dt;
         if (r.idleT <= 0) {
-          const ang = Math.random() * Math.PI * 2;
-          const step = 0.7 + Math.random() * 1.1;
-          const nx = r.grp.position.x + Math.sin(ang) * step;
-          const nz = r.grp.position.z + Math.cos(ang) * step;
-          const nextDist = Math.hypot(nx - viewerPos.x, nz - viewerPos.z);
-          if (nextDist >= 1.5 && nextDist <= 5.2) {
-            r.facingAngle = ang;
+          let picked = null;
+          for (let attempt = 0; attempt < 6; attempt++) {
+            const ang = Math.random() * Math.PI * 2;
+            const step = 0.55 + Math.random() * 0.95;
+            const nx = r.grp.position.x + Math.sin(ang) * step;
+            const nz = r.grp.position.z + Math.cos(ang) * step;
+            const nextDist = Math.hypot(nx - viewerPos.x, nz - viewerPos.z);
+            if (nextDist < 1.35 || nextDist > 5.0) continue;
+            if (env.floorMap) {
+              const mx = (r.grp.position.x + nx) * 0.5;
+              const mz = (r.grp.position.z + nz) * 0.5;
+              if (!env.floorMap.isPointOnValidFloor(nx, nz) || !env.floorMap.isPointOnValidFloor(mx, mz)) {
+                continue;
+              }
+            }
+            picked = { ang, step, nx, nz };
+            break;
+          }
+          if (picked) {
+            r.facingAngle = picked.ang;
             r.move = {
               from: r.grp.position.clone(),
-              to: new THREE.Vector3(nx, r.grp.position.y, nz),
+              to: new THREE.Vector3(picked.nx, r.grp.position.y, picked.nz),
               t: 0,
-              dur: 0.8 + step * 0.65,
-              hops: Math.max(2, Math.round(step * 2.5)),
+              dur: 0.8 + picked.step * 0.65,
+              hops: Math.max(2, Math.round(picked.step * 2.5)),
             };
           } else {
             r.facingAngle = Math.atan2(viewerPos.x - r.grp.position.x, viewerPos.z - r.grp.position.z);
-            r.idleT = 2.0;
+            r.idleT = 2.5;
           }
         }
       }
