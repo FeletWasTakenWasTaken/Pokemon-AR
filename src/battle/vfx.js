@@ -303,14 +303,70 @@
     let rockTex = null, slashTex = null, fangTopTex = null, fangBotTex = null, boltTex = null, flameTex = null;
     let subFrontTex = null, subBackTex = null, wildSubMesh = null, allySubMesh = null;
     let starDataUrl = null, rockDataUrl = null, boltDataUrl = null, flameDataUrl = null;
-    const ballTextures = {};
+    let ballSheetTex = null;
     const active3D = [];
 
-    const BALL_ICONS = {
-      pokeball: "assets/ui/icon-pokeball.png?v=4",
-      greatball: "assets/ui/icon-greatball.png?v=4",
-      ultraball: "assets/ui/icon-ultraball.png?v=4",
+    // Gen 4 (DPPt/HGSS) 28-Poké-Ball × 32-frame spritesheet (normalized UVs: works at any resolution)
+    const BALL_SHEET_URL = "assets/ui/pokeballs-sheet.png?v=1";
+    const BALL_SHEET_COLS = 28;
+    const BALL_SHEET_ROWS = 32;
+    const BALL_COLS = {
+      pokeball: 0, greatball: 1, ultraball: 2, masterball: 3,
+      premierball: 4, cherishball: 5, luxuryball: 6, nestball: 7,
+      netball: 8, diveball: 9, repeatball: 10, timerball: 11,
+      safariball: 12, quickball: 13, duskball: 14, healball: 15,
+      beastball: 16, gsball: 17, fastball: 18, lureball: 19,
+      levelball: 20, heavyball: 21, loveball: 22, friendball: 23,
+      moonball: 24, parkball: 25, sportball: 26, dreamball: 27,
     };
+
+    function getBallCol(ballId) {
+      const key = String(ballId || "pokeball").toLowerCase().replace(/[\s_-]+/g, "");
+      return BALL_COLS[key] !== undefined ? BALL_COLS[key] : 0;
+    }
+
+    function setBallSheetRow3D(item, row) {
+      if (!item || !item.sheetTex) return;
+      const r = Math.max(0, Math.min(BALL_SHEET_ROWS - 1, Math.floor(row)));
+      if (item.sheetRow === r) return;
+      item.sheetRow = r;
+      item.sheetTex.offset.set(
+        item.ballCol / BALL_SHEET_COLS,
+        (BALL_SHEET_ROWS - 1 - r) / BALL_SHEET_ROWS
+      );
+    }
+
+    function setSheetFrame2D(el, col, row) {
+      if (!el) return;
+      const c = Math.max(0, Math.min(BALL_SHEET_COLS - 1, col));
+      const r = Math.max(0, Math.min(BALL_SHEET_ROWS - 1, Math.floor(row)));
+      const xPct = (c / (BALL_SHEET_COLS - 1)) * 100;
+      const yPct = (r / (BALL_SHEET_ROWS - 1)) * 100;
+      el.style.backgroundPosition = `${xPct}% ${yPct}%`;
+    }
+
+    function animateSheet2D(el, col, startRow, endRow, durMs, loop = false) {
+      if (!el) return () => {};
+      const count = Math.max(1, endRow - startRow + 1);
+      let stopped = false;
+      const t0 = performance.now();
+      const tick = (now) => {
+        if (stopped || !el.isConnected) return;
+        const elapsed = now - t0;
+        let idx;
+        if (loop) {
+          idx = Math.floor((elapsed / Math.max(1, durMs)) * count) % count;
+        } else {
+          const p = Math.min(0.9999, elapsed / Math.max(1, durMs));
+          idx = Math.floor(p * count);
+        }
+        setSheetFrame2D(el, col, startRow + idx);
+        if (loop || elapsed < durMs) requestAnimationFrame(tick);
+      };
+      setSheetFrame2D(el, col, startRow);
+      requestAnimationFrame(tick);
+      return () => { stopped = true; };
+    }
 
     const state = {
       jump: { active: false, who: "player", t: 0, dur: 0.72, missSide: 0 },
@@ -376,12 +432,13 @@
         flameTex = mkPxTex(makeFlameCanvas());
         starTex = mkPxTex(makeStarCanvas());
         const loader = new THREE.TextureLoader();
-        for (const [k, url] of Object.entries(BALL_ICONS)) {
-          const t = loader.load(url);
+        ballSheetTex = loader.load(BALL_SHEET_URL, (t) => {
           t.magFilter = t.minFilter = THREE.NearestFilter;
           t.generateMipmaps = false;
-          ballTextures[k] = t;
-        }
+          t.needsUpdate = true;
+        });
+        ballSheetTex.magFilter = ballSheetTex.minFilter = THREE.NearestFilter;
+        ballSheetTex.generateMipmaps = false;
         subFrontTex = loader.load("assets/ui/substitute-front.png?v=1");
         subFrontTex.magFilter = subFrontTex.minFilter = THREE.NearestFilter;
         subFrontTex.generateMipmaps = false;
@@ -603,21 +660,42 @@
       }
     }
 
+    function easeOutBack(t) {
+      const x = Math.max(0, Math.min(1, t));
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    }
+
     function spawnBall3D(fromPos, toPos, mode, ballId = "pokeball") {
-      if (!ensure3D()) return null;
-      const tex = ballTextures[ballId] || ballTextures.pokeball;
-      const geo = new THREE.PlaneGeometry(0.14, 0.14);
+      if (!ensure3D() || !ballSheetTex) return null;
+      const col = getBallCol(ballId);
+      const tex = ballSheetTex.clone();
+      tex.magFilter = tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      tex.repeat.set(1 / BALL_SHEET_COLS, 1 / BALL_SHEET_ROWS);
+      tex.offset.set(col / BALL_SHEET_COLS, (BALL_SHEET_ROWS - 1) / BALL_SHEET_ROWS);
+      tex.needsUpdate = true;
+      // 14px ball inside 64px cell (~22%): 0.48m plane yields ~0.105m Poké Ball + full DPPt particle halo
+      const geo = new THREE.PlaneGeometry(0.48, 0.48);
       const mat = new THREE.MeshBasicMaterial({
         map: tex, transparent: true, opacity: 1, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
       });
+      const lightCol = env.getLightColor ? env.getLightColor() : null;
+      if (lightCol) mat.color.copy(lightCol);
       const m = new THREE.Mesh(geo, mat);
-      m.rotation.order = "YXZ"; // Primero mira al jugador en Y, luego gira/agita plano en Z sin distorsión de perspectiva
+      m.rotation.order = "YXZ"; // Exact same upright billboard perspective as Pokémon sprites
       m.renderOrder = 6;
       m.position.copy(fromPos);
+      const camPos = env.getCamPos ? env.getCamPos() : null;
+      if (camPos) {
+        m.rotation.set(0, Math.atan2(camPos.x - fromPos.x, camPos.z - fromPos.z), 0);
+      }
       fxGrp.add(m);
       const item = {
         kind: mode, // "ball-throw" | "ball-return" | "ball-capture"
         obj: m, mats: [mat], geos: [geo],
+        sheetTex: tex, ballCol: col, sheetRow: 0,
         start: fromPos.clone(), end: toPos.clone(),
         age: 0, life: mode === "ball-throw" ? 1.35 : (mode === "ball-capture" ? 99 : 0.62),
         capPhase: "fly", capPhaseT: 0, capShakeDir: 1,
@@ -694,6 +772,7 @@
       const idx = active3D.indexOf(item);
       if (idx !== -1) active3D.splice(idx, 1);
       if (fxGrp && item.obj) fxGrp.remove(item.obj);
+      if (item.sheetTex) item.sheetTex.dispose();
       if (item.mats) item.mats.forEach((m) => m.dispose());
       if (item.geos) item.geos.forEach((g) => g.dispose());
     }
@@ -703,11 +782,12 @@
       const inAR = env.isInAR();
       const wildGrp = env.getWildGrp();
       const camPos = env.getCamPos ? env.getCamPos() : null;
-      const iconUrl = BALL_ICONS[ballId] || BALL_ICONS.pokeball;
+      const col = getBallCol(ballId);
       if (global.BattleSFX) global.BattleSFX.ballThrow();
 
       let ball3D = null;
       let ball2D = null;
+      let stopSheet2D = null;
       let targetGround = null;
 
       if (inAR && wildGrp) {
@@ -717,18 +797,22 @@
           : targetGround.clone().add(new THREE.Vector3(0, 0.4, 1.3));
         ball3D = spawnBall3D(from, targetGround, "ball-capture", ballId);
       } else if (env.stageEl) {
-        ball2D = document.createElement("img");
-        ball2D.src = iconUrl;
-        ball2D.className = "vfx-cap-ball-2d fly";
+        ball2D = document.createElement("div");
+        ball2D.className = "vfx-cap-ball-2d vfx-ball-sheet-2d fly";
         env.stageEl.appendChild(ball2D);
+        stopSheet2D = animateSheet2D(ball2D, col, 0, 3, 240, true);
       }
 
-      // 1. Vuelo de la Poké Ball hasta el Pokémon salvaje
-      await new Promise((r) => setTimeout(r, 560));
+      // 1. Vuelo de la Poké Ball hasta el Pokémon salvaje (~0.52 s, frames 0..3)
+      await new Promise((r) => setTimeout(r, 520));
 
-      // 2. Destello blanco y absorción del Pokémon salvaje dentro de la bola
+      // 2. Destello blanco y absorción del Pokémon salvaje dentro de la bola (~0.56 s, frames 4..14)
       if (ball3D) { ball3D.capPhase = "drop"; ball3D.capPhaseT = 0; }
-      state.wildCapture = { active: true, hidden: false, t: 0, dur: 0.32 };
+      if (ball2D) {
+        if (stopSheet2D) stopSheet2D();
+        stopSheet2D = animateSheet2D(ball2D, col, 4, 14, 540, false);
+      }
+      state.wildCapture = { active: true, hidden: false, t: 0, dur: 0.34 };
       if (!inAR && env.wildImg) {
         env.wildImg.style.transition = "transform 0.30s ease-in, filter 0.14s";
         env.wildImg.style.filter = "brightness(4) saturate(0)";
@@ -743,45 +827,60 @@
         ball2D.classList.remove("fly");
         ball2D.classList.add("landed");
       }
-      await new Promise((r) => setTimeout(r, 260));
+      await new Promise((r) => setTimeout(r, 220));
 
-      // 3. Sacudidas (1..3)
+      // 3. Sacudidas (1..3): izquierda -> derecha -> izquierda con easing backOut y botón iluminado (frames 15..19)
       const totalShakes = Math.max(1, Math.min(3, shakes || 1));
       for (let i = 1; i <= totalShakes; i++) {
+        const isLeft = i % 2 === 1;
         if (global.BattleSFX) global.BattleSFX.ballShake();
         if (typeof onShake === "function") onShake(i);
         if (ball3D) {
           ball3D.capPhase = "shake";
           ball3D.capPhaseT = 0;
-          ball3D.capShakeDir = i % 2 === 1 ? 1 : -1;
+          ball3D.capShakeDir = isLeft ? 1 : -1;
         }
         if (ball2D) {
-          ball2D.classList.remove("shake");
+          if (stopSheet2D) stopSheet2D();
+          stopSheet2D = animateSheet2D(ball2D, col, 15, 19, 640, false);
+          ball2D.classList.remove("shake", "shake-left", "shake-right");
           void ball2D.offsetWidth;
-          ball2D.classList.add("shake");
+          ball2D.classList.add(isLeft ? "shake-left" : "shake-right");
         }
-        await new Promise((r) => setTimeout(r, 700));
+        await new Promise((r) => setTimeout(r, 820));
       }
 
-      // 4. Resultado: ¡Capturado (3 estrellas doradas)! o ¡Se escapó!
+      // 4. Resultado: ¡Capturado (frames 27..31 + 3 estrellas doradas)! o ¡Se escapó (frames 20..26)!
       if (caught) {
         if (global.BattleSFX) global.BattleSFX.caught();
         if (ball3D && targetGround) {
           ball3D.capPhase = "caught";
-          ball3D.mats[0].color.setHex(0xb8c2cc); // Click oscuro clásico al cerrar la captura
+          ball3D.capPhaseT = 0;
           spawnCaptureStars3D(targetGround, camPos);
         }
         if (ball2D) {
-          ball2D.classList.remove("shake");
+          if (stopSheet2D) stopSheet2D();
+          stopSheet2D = animateSheet2D(ball2D, col, 27, 31, 680, false);
+          ball2D.classList.remove("shake", "shake-left", "shake-right");
           ball2D.classList.add("caught");
           spawnCaptureStars2D(ball2D);
         }
-        await new Promise((r) => setTimeout(r, 1150));
+        await new Promise((r) => setTimeout(r, 980));
+        if (stopSheet2D) stopSheet2D();
         if (ball3D) dispose3DItem(ball3D);
         if (ball2D) ball2D.remove();
       } else {
-        if (ball3D) dispose3DItem(ball3D);
-        if (ball2D) ball2D.remove();
+        // Ball breaks open (frames 20..26) before wild Pokémon reappears
+        if (ball3D) {
+          ball3D.capPhase = "break";
+          ball3D.capPhaseT = 0;
+        }
+        if (ball2D) {
+          if (stopSheet2D) stopSheet2D();
+          ball2D.classList.remove("shake", "shake-left", "shake-right");
+          stopSheet2D = animateSheet2D(ball2D, col, 20, 26, 360, false);
+        }
+        await new Promise((r) => setTimeout(r, 160));
         state.wildCapture = { active: false, hidden: false, t: 0, dur: 0.32 };
         if (!inAR && env.wildImg) {
           env.wildImg.style.transition = "transform 0.28s ease-out, opacity 0.2s";
@@ -796,18 +895,34 @@
           }, 260);
         }
         setTint("wild", "#ffffff", 0.85, 0.30);
-        await new Promise((r) => setTimeout(r, 340));
+        await new Promise((r) => setTimeout(r, 220));
+        if (stopSheet2D) stopSheet2D();
+        if (ball3D) dispose3DItem(ball3D);
+        if (ball2D) ball2D.remove();
+        await new Promise((r) => setTimeout(r, 120));
       }
     }
 
-    function spawnBall2D(mode) {
+    function spawnBall2D(mode, ballId = "pokeball") {
       const stage = env.stageEl;
       if (!stage) return;
-      const el = document.createElement("img");
-      el.src = "assets/ui/icon-pokeball.png?v=4";
-      el.className = mode === "ball-throw" ? "vfx-ball-2d throw" : "vfx-ball-2d return";
+      const col = getBallCol(ballId);
+      const el = document.createElement("div");
+      el.className = mode === "ball-throw"
+        ? "vfx-ball-2d vfx-ball-sheet-2d throw"
+        : "vfx-ball-2d vfx-ball-sheet-2d return";
       stage.appendChild(el);
-      setTimeout(() => el.remove(), mode === "ball-throw" ? 1380 : 650);
+      let stop = animateSheet2D(el, col, 0, 3, 240, true);
+      if (mode === "ball-throw") {
+        setTimeout(() => {
+          if (stop) stop();
+          if (el.isConnected) stop = animateSheet2D(el, col, 4, 14, 680, false);
+        }, 620);
+      }
+      setTimeout(() => {
+        if (stop) stop();
+        el.remove();
+      }, mode === "ball-throw" ? 1380 : 650);
     }
 
     // Retirar Pokémon: se vuelve blanco, se encoge y sale la Poké Ball de vuelta al jugador
@@ -1727,12 +1842,14 @@
         it.obj.visible = true;
         if (it.age >= it.life) {
           if (fxGrp) fxGrp.remove(it.obj);
+          if (it.sheetTex) it.sheetTex.dispose();
           it.mats.forEach((m) => m.dispose());
           it.geos.forEach((g) => g.dispose());
           active3D.splice(i, 1);
           continue;
         }
         const u = it.age / it.life;
+        const lightCol = env.getLightColor ? env.getLightColor() : null;
         if (it.kind === "beam-part") {
           it.obj.position.lerpVectors(it.start, it.end, Math.min(1, u * 1.15));
           const envRad = Math.sin(u * Math.PI) * it.swirlRad;
@@ -1752,51 +1869,95 @@
             it.obj.rotation.y = Math.atan2(camPos.x - it.obj.position.x, camPos.z - it.obj.position.z);
           }
         } else if (it.kind === "ball-throw") {
-          // 0..0.48: arco parabólico desde el jugador al piso; 0.48..1.0: se agita antes de abrirse
+          // 0..0.48: arco parabólico (frames 0..3); 0.48..1.0: apertura + partículas DPPt (frames 4..14)
           if (u < 0.48) {
             const p = u / 0.48;
             it.obj.position.lerpVectors(it.start, it.end, p);
             it.obj.position.y += Math.sin(p * Math.PI) * 0.42;
-            it.obj.rotation.z = p * Math.PI * 2;
+            it.obj.rotation.z = 0;
+            setBallSheetRow3D(it, Math.floor(p * 8) % 4);
           } else {
             const p = (u - 0.48) / 0.52;
             it.obj.position.copy(it.end);
-            it.obj.position.y += Math.abs(Math.sin(p * Math.PI * 3)) * 0.04;
-            it.obj.rotation.z = Math.sin(p * Math.PI * 5) * 0.45;
-            if (p > 0.8) it.mats[0].opacity = (1 - (p - 0.8) / 0.2);
+            it.obj.position.y += Math.abs(Math.sin(p * Math.PI * 2.5)) * 0.035;
+            it.obj.rotation.z = 0;
+            setBallSheetRow3D(it, 4 + Math.min(10, Math.floor(p * 11)));
+            if (p > 0.85) it.mats[0].opacity = (1 - (p - 0.85) / 0.15);
           }
+          it.obj.rotation.x = 0;
+          if (lightCol) it.mats[0].color.copy(lightCol);
           if (camPos) {
             it.obj.rotation.y = Math.atan2(camPos.x - it.obj.position.x, camPos.z - it.obj.position.z);
           }
         } else if (it.kind === "ball-return") {
           it.obj.position.lerpVectors(it.start, it.end, u);
           it.obj.position.y += Math.sin(u * Math.PI) * 0.28;
-          it.obj.rotation.z = -u * Math.PI * 3;
+          it.obj.rotation.x = 0;
+          it.obj.rotation.z = 0;
+          setBallSheetRow3D(it, Math.floor(u * 8) % 4);
           it.mats[0].opacity = u > 0.75 ? (1 - (u - 0.75) / 0.25) : 1;
+          if (lightCol) it.mats[0].color.copy(lightCol);
           if (camPos) {
             it.obj.rotation.y = Math.atan2(camPos.x - it.obj.position.x, camPos.z - it.obj.position.z);
           }
         } else if (it.kind === "ball-capture") {
           it.capPhaseT += dt;
+          it.obj.rotation.x = 0;
           if (it.capPhase === "fly") {
-            const p = Math.min(1, it.capPhaseT / 0.54);
+            const p = Math.min(1, it.capPhaseT / 0.50);
             const impactPos = it.end.clone().add(new THREE.Vector3(0, 0.34, 0));
             it.obj.position.lerpVectors(it.start, impactPos, p);
             it.obj.position.y += Math.sin(p * Math.PI) * 0.46;
-            it.obj.rotation.z = p * Math.PI * 2.5;
+            it.obj.rotation.z = 0;
+            setBallSheetRow3D(it, Math.floor((it.capPhaseT / 0.24) * 4) % 4);
           } else if (it.capPhase === "drop") {
-            const p = Math.min(1, it.capPhaseT / 0.45);
+            const p = Math.min(1, it.capPhaseT / 0.46);
             const bounce = Math.abs(Math.sin(p * Math.PI * 2)) * (1 - p) * 0.14;
             it.obj.position.set(it.end.x, it.end.y + (1 - p) * 0.32 + bounce, it.end.z);
             it.obj.rotation.z = 0;
+            setBallSheetRow3D(it, 4 + Math.min(10, Math.floor((it.capPhaseT / 0.52) * 11)));
           } else if (it.capPhase === "shake") {
-            const p = Math.min(1, it.capPhaseT / 0.56);
+            // Wiggle with backOut easing + lit central button frames (15..19)
+            const p = Math.min(1, it.capPhaseT / 0.78);
+            const dir = it.capShakeDir || 1; // +1 = left, -1 = right
+            let angle = 0;
+            let lift = 0;
+            if (p < 0.46) {
+              const e = easeOutBack(p / 0.46);
+              angle = 0.50 * dir * e;
+              lift = Math.sin((p / 0.46) * Math.PI) * 0.025;
+            } else if (p < 0.84) {
+              const e = easeOutBack((p - 0.46) / 0.38);
+              angle = 0.50 * dir * (1 - e);
+            } else {
+              angle = 0;
+            }
             it.obj.position.copy(it.end);
-            it.obj.position.y += Math.sin(p * Math.PI) * 0.03;
-            it.obj.rotation.z = Math.sin(p * Math.PI * 2) * 0.52 * (it.capShakeDir || 1);
-          } else if (it.capPhase === "caught") {
+            it.obj.position.y += lift;
+            it.obj.rotation.z = angle;
+            setBallSheetRow3D(it, 15 + Math.min(4, Math.floor((it.capPhaseT / 0.66) * 5)));
+          } else if (it.capPhase === "break") {
+            // Breaking open on catch failure (frames 20..26)
+            const p = Math.min(1, it.capPhaseT / 0.36);
             it.obj.position.copy(it.end);
             it.obj.rotation.z = 0;
+            setBallSheetRow3D(it, 20 + Math.min(6, Math.floor(p * 7)));
+            it.mats[0].opacity = p > 0.78 ? Math.max(0, 1 - (p - 0.78) / 0.22) : 1;
+          } else if (it.capPhase === "caught") {
+            // Successful catch (frames 27..31)
+            const p = Math.min(1, it.capPhaseT / 0.68);
+            it.obj.position.copy(it.end);
+            it.obj.rotation.z = 0;
+            setBallSheetRow3D(it, 27 + Math.min(4, Math.floor(p * 5)));
+          }
+          if (lightCol) {
+            if (it.capPhase === "caught") {
+              it.mats[0].color.setRGB(lightCol.r * 0.72, lightCol.g * 0.74, lightCol.b * 0.78);
+            } else {
+              it.mats[0].color.copy(lightCol);
+            }
+          } else if (it.capPhase === "caught") {
+            it.mats[0].color.setHex(0xb8c2cc);
           }
           if (camPos) {
             it.obj.rotation.y = Math.atan2(camPos.x - it.obj.position.x, camPos.z - it.obj.position.z);

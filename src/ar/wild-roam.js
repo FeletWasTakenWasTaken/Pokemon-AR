@@ -220,11 +220,29 @@
         const grp = new THREE.Group();
         grp.position.copy(pos);
 
-        const rawH = Math.max(0.30, Math.min(1.15, wildMon.heightMeters || 0.65));
-        const asp = (sheet.fw || 64) / Math.max(1, sheet.fh || 64);
-        const w = rawH * asp;
+        // Compute normalized real-world height using measured opaque sprite bounds (prevents tiny Gen 6-8 or gigantic dragons)
+        const fw = Math.max(1, sheet.fw || 64);
+        const fh = Math.max(1, sheet.fh || 64);
+        const b = sheet.bounds || { contentW: fw, contentH: fh, bottomPad: 0 };
+        const contentH = Math.max(8, b.contentH || fh);
+        const contentW = Math.max(8, b.contentW || fw);
+        const meterUnit = Number.isFinite(sheet.meterUnit) && sheet.meterUnit > 0 ? sheet.meterUnit : 1;
+        // Soft natural variation: clamp visible height between 0.34 m and 0.92 m
+        const targetH = Math.max(0.34, Math.min(0.92, (wildMon.heightMeters || 0.65) * 0.95)) * meterUnit;
+        let metersPerPx = targetH / contentH;
+        // Also cap visible width so ultra-wide sprites never look giant
+        const maxVisW = 1.15 * meterUnit;
+        if (contentW * metersPerPx > maxVisW) {
+          metersPerPx = maxVisW / contentW;
+        }
+        const w = fw * metersPerPx;
+        const h = fh * metersPerPx;
+        const visW = contentW * metersPerPx;
+        const visH = contentH * metersPerPx;
+        const footOffset = -(b.bottomPad || 0) * metersPerPx;
+        const baseY = h * 0.5 + footOffset;
 
-        const sprGeo = new THREE.PlaneGeometry(w, rawH);
+        const sprGeo = new THREE.PlaneGeometry(w, h);
         const sprMat = new THREE.MeshBasicMaterial({
           map: sheet.tex,
           transparent: true,
@@ -233,12 +251,12 @@
           toneMapped: false,
         });
         const sprMesh = new THREE.Mesh(sprGeo, sprMat);
-        sprMesh.position.y = rawH * 0.5;
+        sprMesh.position.y = baseY;
         sprMesh.renderOrder = 4;
         grp.add(sprMesh);
 
-        // Ground shadow
-        const shdGeo = new THREE.PlaneGeometry(w * 0.85, w * 0.52);
+        // Ground shadow sized to actual visible width
+        const shdGeo = new THREE.PlaneGeometry(visW * 0.9, visW * 0.54);
         shdGeo.rotateX(-Math.PI / 2);
         const shdMat = new THREE.MeshBasicMaterial({
           map: shdTex, transparent: true, opacity: 0.52, depthWrite: false,
@@ -269,7 +287,7 @@
             map: alertTex, transparent: true, opacity: 0.98, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
           });
           alertMesh = new THREE.Mesh(aGeo, aMat);
-          alertMesh.position.set(0, rawH + 0.22, 0);
+          alertMesh.position.set(0, visH + 0.20, 0);
           alertMesh.visible = false;
           alertMesh.renderOrder = 8;
           grp.add(alertMesh);
@@ -288,8 +306,9 @@
           durs: sheet.durs || [100],
           frameIdx: 0,
           frameAcc: 0,
-          monH: rawH,
-          monW: w,
+          monH: visH,
+          monW: visW,
+          baseY,
           pulses,
           alertMesh,
           facingAngle: Math.random() * Math.PI * 2,
@@ -395,7 +414,7 @@
           // Gentle slow breathing squash/stretch + floating Zzz
           const breath = Math.sin(r.age * 2.2);
           r.sprMesh.scale.set(1 + breath * 0.03, 1 - breath * 0.045, 1);
-          r.sprMesh.position.y = r.monH * 0.5 * (1 - breath * 0.045);
+          r.sprMesh.position.y = r.baseY * (1 - breath * 0.045);
           r.zzzCooldown -= dt;
           if (r.zzzCooldown <= 0) {
             r.zzzCooldown = 1.25 + Math.random() * 0.65;
@@ -417,7 +436,7 @@
             const k = Math.min(1, r.alertState.t / r.alertState.dur);
             pos.lerpVectors(r.alertState.from, r.alertState.to, k);
             const hop = Math.abs(Math.sin(k * Math.PI * 3)) * 0.16;
-            r.sprMesh.position.y = r.monH * 0.5 + hop;
+            r.sprMesh.position.y = r.baseY + hop;
             if (r.alertMesh) {
               r.alertMesh.visible = true;
               r.alertMesh.position.y = r.monH + 0.24 + Math.sin(r.alertState.t * 22) * 0.03;
@@ -476,9 +495,9 @@
         const ease = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
         r.grp.position.lerpVectors(r.move.from, r.move.to, ease);
         const hop = Math.abs(Math.sin(k * Math.PI * r.move.hops)) * 0.11;
-        r.sprMesh.position.y = r.monH * 0.5 + hop;
+        r.sprMesh.position.y = r.baseY + hop;
         if (k >= 1) {
-          r.sprMesh.position.y = r.monH * 0.5;
+          r.sprMesh.position.y = r.baseY;
           r.move = null;
           r.idleT = 3.5 + Math.random() * 4.5;
         }
