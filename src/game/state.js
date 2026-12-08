@@ -198,15 +198,23 @@
   async function rollWildPokemon(opts = {}) {
     const save = loadSave();
     if (!save) return null;
+    const party = Array.isArray(save.party) ? save.party : [];
+    const partyMaxLv = party.length ? Math.max(...party.map((p) => p.level || 5)) : 5;
+    const env = global.WorldEnv ? global.WorldEnv.getState() : null;
     const rarityScore = typeof opts.rarityScore === "number" ? opts.rarityScore : computeRarityScore(save);
     const enc = global.GameRegions.pickWeightedEncounter(save.regionId, {
       rarityScore,
-      biome: opts.biome || null,
-      isNight: opts.isNight,
+      partyMaxLv,
+      biome: opts.biome || (env ? env.biome : null),
+      secondaryBiomes: opts.secondaryBiomes || (env ? env.secondaryBiomes : []),
+      weather: opts.weather || (env ? env.weather : null),
+      isNight: typeof opts.isNight === "boolean" ? opts.isNight : (env ? env.isNight : undefined),
       temperament: opts.temperament,
     });
     if (!enc) return null;
-    const wildLevel = scaledWildLevel(enc.level, save.party);
+    const scaled = scaledWildLevel(enc.level, party);
+    // Evolved / high-stage Pokémon NEVER appear below their authentic evolution level (e.g. Haxorus >= 48)
+    const wildLevel = Math.min(100, Math.max(enc.minLv || 2, enc.evolved ? Math.max(enc.level, scaled) : scaled));
     const db = await global.PokemonDB.getPokemon(enc.id);
     const moves = global.BattleEngine
       ? await global.BattleEngine.getMovesForPokemon(db.slug, wildLevel)

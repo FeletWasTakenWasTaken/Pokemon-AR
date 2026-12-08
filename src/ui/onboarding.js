@@ -94,6 +94,8 @@
     const tbBalls = document.getElementById("tbBalls");
     const arMoney = document.getElementById("arMoney");
     const arBalls = document.getElementById("arBalls");
+    const tbEnv = document.getElementById("tbEnv");
+    const arEnv = document.getElementById("arEnv");
     const wildBtn = document.getElementById("wildBtn");
     const mainPartyBtn = document.getElementById("mainPartyBtn");
     const mainBagBtn = document.getElementById("mainBagBtn");
@@ -975,6 +977,77 @@
       if (ngBtn) ngBtn.onclick = openNewGameConfirmModal;
 
       menuModal.classList.add("open");
+    }
+
+    function refreshEnvBadges(st) {
+      const env = st || (global.WorldEnv ? global.WorldEnv.getState() : null);
+      if (!env) return;
+      const b = env.biomeMeta || { icon: "🌾", label: "Grassland" };
+      const w = env.weatherMeta || { icon: "☀️", label: "Clear" };
+      const tempTxt = Number.isFinite(env.tempC) ? ` ${env.tempC}°C` : ` ${w.label}`;
+      if (tbEnv) tbEnv.textContent = `${b.icon} ${b.label} · ${w.icon}${tempTxt}`;
+      if (arEnv) arEnv.textContent = `${b.icon} ${b.label} · ${w.icon}${Number.isFinite(env.tempC) ? " " + env.tempC + "°" : ""}`;
+    }
+
+    function openEnvModal() {
+      const env = global.WorldEnv ? global.WorldEnv.getState() : null;
+      if (!env) return;
+      const b = env.biomeMeta;
+      const w = env.weatherMeta;
+      const secTxt = env.secondaryBiomes && env.secondaryBiomes.length
+        ? env.secondaryBiomes.map((k) => (global.WorldEnv.BIOME_META[k] ? global.WorldEnv.BIOME_META[k].label : k)).join(", ")
+        : "None";
+      const elevTxt = Number.isFinite(env.elevationM) ? `${env.elevationM} m` : "—";
+      const tempTxt = Number.isFinite(env.tempC) ? `${env.tempC}°C` : "—";
+      const windTxt = Number.isFinite(env.windKmh) ? `${env.windKmh} km/h` : "—";
+      const boostTxt = (w.boostTypes || []).map((t) => t.toUpperCase()).join(", ");
+      const srcTxt = env.source === "live" ? "Live GPS (Open-Meteo + OSM)" : env.source === "cache" ? "Cached GPS (<10 min)" : (env.error ? `Fallback (${env.error})` : "Fallback (tap Refresh for GPS)");
+
+      menuModalTitle.textContent = "Biome & Weather";
+      menuModalBody.innerHTML = `
+        <div class="menu-item-card">
+          <div class="menu-item-info">
+            <b>${b.icon} Biome: ${b.label}</b>
+            <small>${b.desc}</small>
+            <small>Nearby zones: ${secTxt} · Elevation: ${elevTxt}</small>
+          </div>
+        </div>
+        <div class="menu-item-card">
+          <div class="menu-item-info">
+            <b>${w.icon} Weather: ${w.label} (${tempTxt}) · ${env.isNight ? "🌙 Night" : "☀️ Day"}</b>
+            <small>Wind: ${windTxt} · Boosted types: ${boostTxt}</small>
+            <small>${env.isNight ? "Nighttime increases Sleeping & Ghost/Dark Pokémon." : "Daytime favors active Peaceful & Aggressive Pokémon."}</small>
+          </div>
+        </div>
+        <div class="menu-item-card" style="justify-content:space-between">
+          <div class="menu-item-info">
+            <b>Location Source</b>
+            <small>${srcTxt}</small>
+          </div>
+          <div class="menu-actions">
+            <button type="button" id="refreshEnvBtn" class="on">Refresh GPS</button>
+          </div>
+        </div>
+      `;
+      const rBtn = document.getElementById("refreshEnvBtn");
+      if (rBtn) {
+        rBtn.onclick = async () => {
+          rBtn.disabled = true;
+          rBtn.textContent = "Updating…";
+          await global.WorldEnv.refresh({ force: true });
+          refreshEnvBadges();
+          openEnvModal();
+        };
+      }
+      menuModal.classList.add("open");
+    }
+
+    if (tbEnv) tbEnv.onclick = openEnvModal;
+    if (arEnv) arEnv.onclick = openEnvModal;
+    if (global.WorldEnv) {
+      refreshEnvBadges();
+      global.WorldEnv.subscribe(refreshEnvBadges);
+      global.WorldEnv.refresh();
     }
 
     if (closeMenuModalBtn) closeMenuModalBtn.onclick = closeMenuModal;

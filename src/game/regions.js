@@ -205,142 +205,143 @@
     return REGION_MAP[id] || null;
   }
 
-  // Multi-region world encounter pool with rarity tiers, temperament hints, and biome tags (ready for future zones).
+  // Multi-region world encounter pool with authentic evolution minLv gates, biome tags, and weather affinities.
   const WORLD_ENCOUNTERS = {
     common: [
-      { id: "pidgey", region: "gen1", biomes: ["grassland", "urban"] },
-      { id: "rattata", region: "gen1", biomes: ["grassland", "urban"] },
-      { id: "caterpie", region: "gen1", biomes: ["forest"] },
-      { id: "oddish", region: "gen1", biomes: ["forest", "grassland"] },
-      { id: "poliwag", region: "gen1", biomes: ["water"] },
-      { id: "geodude", region: "gen1", biomes: ["mountain", "cave"] },
-      { id: "zubat", region: "gen1", biomes: ["cave", "night"] },
-      { id: "gastly", region: "gen1", biomes: ["urban", "night"] },
-      { id: "magikarp", region: "gen1", biomes: ["water"] },
-      { id: "jigglypuff", region: "gen1", biomes: ["grassland"], sleepy: true },
-      { id: "sentret", region: "gen2", biomes: ["grassland"] },
-      { id: "hoothoot", region: "gen2", biomes: ["forest", "night"], sleepy: true },
-      { id: "mareep", region: "gen2", biomes: ["grassland"] },
-      { id: "hoppip", region: "gen2", biomes: ["grassland"] },
-      { id: "marill", region: "gen2", biomes: ["water"] },
-      { id: "poochyena", region: "gen3", biomes: ["grassland", "forest"], aggressive: true },
-      { id: "zigzagoon", region: "gen3", biomes: ["grassland", "forest"] },
-      { id: "taillow", region: "gen3", biomes: ["grassland"] },
-      { id: "wurmple", region: "gen3", biomes: ["forest"] },
-      { id: "lotad", region: "gen3", biomes: ["water"] },
-      { id: "seedot", region: "gen3", biomes: ["forest"] },
-      { id: "wingull", region: "gen3", biomes: ["water"] },
-      { id: "slakoth", region: "gen3", biomes: ["forest"], sleepy: true },
-      { id: "starly", region: "gen4", biomes: ["grassland"] },
-      { id: "bidoof", region: "gen4", biomes: ["grassland", "water"] },
-      { id: "shinx", region: "gen4", biomes: ["grassland"], aggressive: true },
-      { id: "budew", region: "gen4", biomes: ["forest", "grassland"] },
-      { id: "patrat", region: "gen5", biomes: ["grassland"] },
-      { id: "lillipup", region: "gen5", biomes: ["grassland", "urban"] },
-      { id: "purrloin", region: "gen5", biomes: ["urban", "night"] },
-      { id: "pidove", region: "gen5", biomes: ["urban", "grassland"] },
-      { id: "sewaddle", region: "gen5", biomes: ["forest"] },
-      { id: "venipede", region: "gen5", biomes: ["forest"], aggressive: true },
-      { id: "cottonee", region: "gen5", biomes: ["grassland", "forest"] },
-      { id: "petilil", region: "gen5", biomes: ["forest"] },
-      { id: "munna", region: "gen5", biomes: ["urban", "night"], sleepy: true },
-      { id: "fletchling", region: "gen6", biomes: ["grassland", "forest"] },
-      { id: "pikipek", region: "gen7", biomes: ["forest", "grassland"] },
-      { id: "yungoos", region: "gen7", biomes: ["grassland"], aggressive: true },
-      { id: "rookidee", region: "gen8", biomes: ["grassland", "urban"] },
-      { id: "wooloo", region: "gen8", biomes: ["grassland"] },
-      { id: "yamper", region: "gen8", biomes: ["urban", "grassland"] },
+      { id: "pidgey", region: "gen1", biomes: ["grassland", "urban"], weathers: ["clear", "windy"] },
+      { id: "rattata", region: "gen1", biomes: ["grassland", "urban"], weathers: ["cloudy", "clear"] },
+      { id: "caterpie", region: "gen1", biomes: ["forest"], weathers: ["clear", "rain"] },
+      { id: "oddish", region: "gen1", biomes: ["forest", "grassland"], weathers: ["clear", "rain"] },
+      { id: "poliwag", region: "gen1", biomes: ["water"], weathers: ["rain", "storm"] },
+      { id: "geodude", region: "gen1", biomes: ["mountain", "cave"], weathers: ["clear", "cloudy"] },
+      { id: "zubat", region: "gen1", biomes: ["cave", "night"], weathers: ["fog", "cloudy"] },
+      { id: "gastly", region: "gen1", biomes: ["urban", "night"], weathers: ["fog"] },
+      { id: "magikarp", region: "gen1", biomes: ["water"], weathers: ["rain", "storm"] },
+      { id: "jigglypuff", region: "gen1", biomes: ["grassland", "urban"], weathers: ["cloudy", "fog"], sleepy: true },
+      { id: "sentret", region: "gen2", biomes: ["grassland"], weathers: ["clear", "cloudy"] },
+      { id: "hoothoot", region: "gen2", biomes: ["forest", "night"], weathers: ["windy", "fog"], sleepy: true },
+      { id: "mareep", region: "gen2", biomes: ["grassland"], weathers: ["rain", "storm"] },
+      { id: "hoppip", region: "gen2", biomes: ["grassland"], weathers: ["windy", "clear"] },
+      { id: "marill", region: "gen2", biomes: ["water"], weathers: ["rain", "cloudy"] },
+      { id: "poochyena", region: "gen3", biomes: ["grassland", "forest"], weathers: ["fog", "cloudy"], aggressive: true },
+      { id: "zigzagoon", region: "gen3", biomes: ["grassland", "forest"], weathers: ["clear", "cloudy"] },
+      { id: "taillow", region: "gen3", biomes: ["grassland"], weathers: ["windy", "clear"] },
+      { id: "wurmple", region: "gen3", biomes: ["forest"], weathers: ["rain", "clear"] },
+      { id: "lotad", region: "gen3", biomes: ["water"], weathers: ["rain", "storm"] },
+      { id: "seedot", region: "gen3", biomes: ["forest"], weathers: ["clear"] },
+      { id: "wingull", region: "gen3", biomes: ["water"], weathers: ["rain", "windy"] },
+      { id: "slakoth", region: "gen3", biomes: ["forest"], weathers: ["cloudy"], sleepy: true },
+      { id: "starly", region: "gen4", biomes: ["grassland", "urban"], weathers: ["windy", "clear"] },
+      { id: "bidoof", region: "gen4", biomes: ["grassland", "water"], weathers: ["cloudy", "rain"] },
+      { id: "shinx", region: "gen4", biomes: ["grassland", "urban"], weathers: ["rain", "storm"], aggressive: true },
+      { id: "budew", region: "gen4", biomes: ["forest", "grassland"], weathers: ["clear", "cloudy"] },
+      { id: "patrat", region: "gen5", biomes: ["grassland"], weathers: ["clear", "cloudy"] },
+      { id: "lillipup", region: "gen5", biomes: ["grassland", "urban"], weathers: ["clear", "cloudy"] },
+      { id: "purrloin", region: "gen5", biomes: ["urban", "night"], weathers: ["fog"] },
+      { id: "pidove", region: "gen5", biomes: ["urban", "grassland"], weathers: ["windy", "cloudy"] },
+      { id: "sewaddle", region: "gen5", biomes: ["forest"], weathers: ["clear", "rain"] },
+      { id: "venipede", region: "gen5", biomes: ["forest"], weathers: ["rain", "cloudy"], aggressive: true },
+      { id: "cottonee", region: "gen5", biomes: ["grassland", "forest"], weathers: ["windy", "clear"] },
+      { id: "petilil", region: "gen5", biomes: ["forest"], weathers: ["clear"] },
+      { id: "munna", region: "gen5", biomes: ["urban", "night"], weathers: ["fog", "windy"], sleepy: true },
+      { id: "fletchling", region: "gen6", biomes: ["grassland", "forest"], weathers: ["clear", "windy"] },
+      { id: "pikipek", region: "gen7", biomes: ["forest", "grassland"], weathers: ["windy", "clear"] },
+      { id: "yungoos", region: "gen7", biomes: ["grassland", "urban"], weathers: ["clear"], aggressive: true },
+      { id: "rookidee", region: "gen8", biomes: ["grassland", "urban"], weathers: ["windy", "cloudy"] },
+      { id: "wooloo", region: "gen8", biomes: ["grassland"], weathers: ["cloudy", "clear"] },
+      { id: "yamper", region: "gen8", biomes: ["urban", "grassland"], weathers: ["rain", "storm"] },
     ],
     uncommon: [
-      { id: "pikachu", region: "gen1", biomes: ["forest", "urban"] },
-      { id: "vulpix", region: "gen1", biomes: ["grassland", "mountain"] },
-      { id: "growlithe", region: "gen1", biomes: ["grassland", "urban"] },
-      { id: "abra", region: "gen1", biomes: ["urban"], sleepy: true },
-      { id: "machop", region: "gen1", biomes: ["mountain"], aggressive: true },
-      { id: "magnemite", region: "gen1", biomes: ["urban"] },
-      { id: "ponyta", region: "gen1", biomes: ["grassland"] },
-      { id: "slowpoke", region: "gen1", biomes: ["water"], sleepy: true },
-      { id: "cubone", region: "gen1", biomes: ["mountain", "cave"] },
-      { id: "rhyhorn", region: "gen1", biomes: ["mountain"], aggressive: true },
-      { id: "eevee", region: "gen1", biomes: ["urban", "grassland"] },
-      { id: "houndour", region: "gen2", biomes: ["night", "mountain"], aggressive: true },
-      { id: "phanpy", region: "gen2", biomes: ["mountain", "grassland"] },
-      { id: "teddiursa", region: "gen2", biomes: ["forest"] },
-      { id: "sneasel", region: "gen2", biomes: ["night", "mountain"], aggressive: true },
-      { id: "ralts", region: "gen3", biomes: ["grassland", "urban"] },
-      { id: "aron", region: "gen3", biomes: ["cave", "mountain"] },
-      { id: "electrike", region: "gen3", biomes: ["grassland"] },
-      { id: "roselia", region: "gen3", biomes: ["forest", "grassland"] },
-      { id: "swablu", region: "gen3", biomes: ["grassland"] },
-      { id: "trapinch", region: "gen3", biomes: ["mountain"] },
-      { id: "duskull", region: "gen3", biomes: ["night"] },
-      { id: "buizel", region: "gen4", biomes: ["water"] },
-      { id: "buneary", region: "gen4", biomes: ["forest", "grassland"] },
-      { id: "riolu", region: "gen4", biomes: ["mountain"] },
-      { id: "skorupi", region: "gen4", biomes: ["forest", "cave"], aggressive: true },
-      { id: "croagunk", region: "gen4", biomes: ["water", "forest"], aggressive: true },
-      { id: "blitzle", region: "gen5", biomes: ["grassland"] },
-      { id: "roggenrola", region: "gen5", biomes: ["cave", "mountain"] },
-      { id: "drilbur", region: "gen5", biomes: ["cave"] },
-      { id: "sandile", region: "gen5", biomes: ["mountain"], aggressive: true },
-      { id: "darumaka", region: "gen5", biomes: ["mountain"] },
-      { id: "scraggy", region: "gen5", biomes: ["urban"], aggressive: true },
-      { id: "zorua", region: "gen5", biomes: ["forest", "night"] },
-      { id: "joltik", region: "gen5", biomes: ["cave", "forest"] },
-      { id: "litwick", region: "gen5", biomes: ["urban", "night"] },
-      { id: "axew", region: "gen5", biomes: ["cave", "mountain"], aggressive: true },
-      { id: "honedge", region: "gen6", biomes: ["night", "urban"] },
-      { id: "inkay", region: "gen6", biomes: ["water", "night"] },
-      { id: "phantump", region: "gen6", biomes: ["forest", "night"] },
-      { id: "rockruff", region: "gen7", biomes: ["mountain", "grassland"] },
-      { id: "mimikyu", region: "gen7", biomes: ["urban", "night"] },
-      { id: "impidimp", region: "gen8", biomes: ["forest", "night"], aggressive: true },
-      { id: "toxel", region: "gen8", biomes: ["urban"] },
-      { id: "snom", region: "gen8", biomes: ["mountain"], sleepy: true },
+      { id: "pikachu", region: "gen1", biomes: ["forest", "urban"], weathers: ["rain", "storm"] },
+      { id: "vulpix", region: "gen1", biomes: ["grassland", "mountain"], weathers: ["clear"] },
+      { id: "growlithe", region: "gen1", biomes: ["grassland", "urban"], weathers: ["clear"] },
+      { id: "abra", region: "gen1", biomes: ["urban"], weathers: ["windy", "fog"], sleepy: true },
+      { id: "machop", region: "gen1", biomes: ["mountain"], weathers: ["cloudy"], aggressive: true },
+      { id: "magnemite", region: "gen1", biomes: ["urban"], weathers: ["storm", "snow"] },
+      { id: "ponyta", region: "gen1", biomes: ["grassland"], weathers: ["clear"] },
+      { id: "slowpoke", region: "gen1", biomes: ["water"], weathers: ["rain", "windy"], sleepy: true },
+      { id: "cubone", region: "gen1", biomes: ["mountain", "cave"], weathers: ["clear"] },
+      { id: "rhyhorn", region: "gen1", biomes: ["mountain"], weathers: ["clear"], aggressive: true },
+      { id: "eevee", region: "gen1", biomes: ["urban", "grassland"], weathers: ["clear", "cloudy"] },
+      { id: "houndour", region: "gen2", biomes: ["night", "mountain"], weathers: ["clear", "fog"], aggressive: true },
+      { id: "phanpy", region: "gen2", biomes: ["mountain", "grassland"], weathers: ["clear"] },
+      { id: "teddiursa", region: "gen2", biomes: ["forest"], weathers: ["cloudy"] },
+      { id: "sneasel", region: "gen2", biomes: ["night", "mountain"], weathers: ["snow", "fog"], aggressive: true },
+      { id: "ralts", region: "gen3", biomes: ["grassland", "urban"], weathers: ["cloudy", "fog", "windy"] },
+      { id: "aron", region: "gen3", biomes: ["cave", "mountain"], weathers: ["snow", "cloudy"] },
+      { id: "electrike", region: "gen3", biomes: ["grassland"], weathers: ["rain", "storm"] },
+      { id: "roselia", region: "gen3", biomes: ["forest", "grassland"], weathers: ["clear", "cloudy"], minLv: 14 },
+      { id: "swablu", region: "gen3", biomes: ["grassland"], weathers: ["windy", "clear"] },
+      { id: "trapinch", region: "gen3", biomes: ["mountain"], weathers: ["clear"] },
+      { id: "duskull", region: "gen3", biomes: ["night", "urban"], weathers: ["fog"] },
+      { id: "buizel", region: "gen4", biomes: ["water"], weathers: ["rain", "storm"] },
+      { id: "buneary", region: "gen4", biomes: ["forest", "grassland"], weathers: ["cloudy"] },
+      { id: "riolu", region: "gen4", biomes: ["mountain"], weathers: ["cloudy", "clear"] },
+      { id: "skorupi", region: "gen4", biomes: ["forest", "cave"], weathers: ["cloudy", "rain"], aggressive: true },
+      { id: "croagunk", region: "gen4", biomes: ["water", "forest"], weathers: ["rain", "cloudy"], aggressive: true },
+      { id: "blitzle", region: "gen5", biomes: ["grassland"], weathers: ["storm", "rain"] },
+      { id: "roggenrola", region: "gen5", biomes: ["cave", "mountain"], weathers: ["clear", "cloudy"] },
+      { id: "drilbur", region: "gen5", biomes: ["cave", "mountain"], weathers: ["clear"] },
+      { id: "sandile", region: "gen5", biomes: ["mountain"], weathers: ["clear", "fog"], aggressive: true },
+      { id: "darumaka", region: "gen5", biomes: ["mountain"], weathers: ["clear"] },
+      { id: "scraggy", region: "gen5", biomes: ["urban"], weathers: ["cloudy", "fog"], aggressive: true },
+      { id: "zorua", region: "gen5", biomes: ["forest", "night"], weathers: ["fog"] },
+      { id: "joltik", region: "gen5", biomes: ["cave", "forest"], weathers: ["rain", "storm"] },
+      { id: "litwick", region: "gen5", biomes: ["urban", "night"], weathers: ["fog", "clear"] },
+      { id: "axew", region: "gen5", biomes: ["cave", "mountain"], weathers: ["windy", "storm"], aggressive: true },
+      { id: "honedge", region: "gen6", biomes: ["night", "urban"], weathers: ["fog", "snow"] },
+      { id: "inkay", region: "gen6", biomes: ["water", "night"], weathers: ["fog", "windy"] },
+      { id: "phantump", region: "gen6", biomes: ["forest", "night"], weathers: ["fog"] },
+      { id: "rockruff", region: "gen7", biomes: ["mountain", "grassland"], weathers: ["clear"] },
+      { id: "mimikyu", region: "gen7", biomes: ["urban", "night"], weathers: ["fog", "cloudy"] },
+      { id: "impidimp", region: "gen8", biomes: ["forest", "night"], weathers: ["fog", "cloudy"], aggressive: true },
+      { id: "toxel", region: "gen8", biomes: ["urban"], weathers: ["storm", "cloudy"] },
+      { id: "snom", region: "gen8", biomes: ["mountain", "forest"], weathers: ["snow"], sleepy: true },
     ],
     rare: [
-      { id: "scyther", region: "gen1", biomes: ["forest", "grassland"], aggressive: true },
-      { id: "pinsir", region: "gen1", biomes: ["forest"], aggressive: true },
-      { id: "lapras", region: "gen1", biomes: ["water"] },
-      { id: "snorlax", region: "gen1", biomes: ["grassland", "mountain"], sleepy: true },
-      { id: "dratini", region: "gen1", biomes: ["water"] },
-      { id: "heracross", region: "gen2", biomes: ["forest"], aggressive: true },
-      { id: "skarmory", region: "gen2", biomes: ["mountain"], aggressive: true },
-      { id: "larvitar", region: "gen2", biomes: ["mountain", "cave"], aggressive: true },
-      { id: "absol", region: "gen3", biomes: ["mountain", "night"], aggressive: true },
-      { id: "bagon", region: "gen3", biomes: ["mountain", "cave"], aggressive: true },
-      { id: "beldum", region: "gen3", biomes: ["mountain", "urban"] },
-      { id: "feebas", region: "gen3", biomes: ["water"] },
-      { id: "gible", region: "gen4", biomes: ["cave", "mountain"], aggressive: true },
-      { id: "rotom", region: "gen4", biomes: ["urban", "night"] },
-      { id: "larvesta", region: "gen5", biomes: ["mountain"] },
-      { id: "deino", region: "gen5", biomes: ["cave", "night"], aggressive: true },
-      { id: "pawniard", region: "gen5", biomes: ["mountain", "urban"], aggressive: true },
-      { id: "goomy", region: "gen6", biomes: ["water", "forest"] },
-      { id: "noibat", region: "gen6", biomes: ["cave", "night"] },
-      { id: "dreepy", region: "gen8", biomes: ["night", "water"] },
-      { id: "duraludon", region: "gen8", biomes: ["mountain", "urban"], aggressive: true },
-      { id: "arcanine", region: "gen1", biomes: ["grassland"] },
-      { id: "gardevoir", region: "gen3", biomes: ["grassland", "urban"] },
-      { id: "chandelure", region: "gen5", biomes: ["night", "urban"] },
+      { id: "scyther", region: "gen1", biomes: ["forest", "grassland"], weathers: ["windy", "rain"], aggressive: true, minLv: 15 },
+      { id: "pinsir", region: "gen1", biomes: ["forest"], weathers: ["rain", "clear"], aggressive: true, minLv: 15 },
+      { id: "lapras", region: "gen1", biomes: ["water"], weathers: ["rain", "snow"], minLv: 18 },
+      { id: "snorlax", region: "gen1", biomes: ["grassland", "mountain"], weathers: ["cloudy"], sleepy: true, minLv: 22 },
+      { id: "dratini", region: "gen1", biomes: ["water"], weathers: ["rain", "windy"], minLv: 12 },
+      { id: "heracross", region: "gen2", biomes: ["forest"], weathers: ["cloudy", "rain"], aggressive: true, minLv: 15 },
+      { id: "skarmory", region: "gen2", biomes: ["mountain"], weathers: ["windy", "snow"], aggressive: true, minLv: 16 },
+      { id: "larvitar", region: "gen2", biomes: ["mountain", "cave"], weathers: ["clear"], aggressive: true, minLv: 12 },
+      { id: "absol", region: "gen3", biomes: ["mountain", "night"], weathers: ["fog"], aggressive: true, minLv: 18 },
+      { id: "bagon", region: "gen3", biomes: ["mountain", "cave"], weathers: ["windy"], aggressive: true, minLv: 12 },
+      { id: "beldum", region: "gen3", biomes: ["mountain", "urban"], weathers: ["snow", "windy"], minLv: 12 },
+      { id: "feebas", region: "gen3", biomes: ["water"], weathers: ["rain"], minLv: 10 },
+      { id: "gible", region: "gen4", biomes: ["cave", "mountain"], weathers: ["clear", "windy"], aggressive: true, minLv: 12 },
+      { id: "rotom", region: "gen4", biomes: ["urban", "night"], weathers: ["storm", "fog"], minLv: 16 },
+      { id: "larvesta", region: "gen5", biomes: ["mountain"], weathers: ["clear"], minLv: 14 },
+      { id: "deino", region: "gen5", biomes: ["cave", "night"], weathers: ["fog", "windy"], aggressive: true, minLv: 14 },
+      { id: "pawniard", region: "gen5", biomes: ["mountain", "urban"], weathers: ["snow", "fog"], aggressive: true, minLv: 14 },
+      { id: "goomy", region: "gen6", biomes: ["water", "forest"], weathers: ["rain", "storm"], minLv: 14 },
+      { id: "noibat", region: "gen6", biomes: ["cave", "night"], weathers: ["windy"], minLv: 12 },
+      { id: "dreepy", region: "gen8", biomes: ["night", "water"], weathers: ["fog", "windy"], minLv: 14 },
+      { id: "duraludon", region: "gen8", biomes: ["mountain", "urban"], weathers: ["snow", "windy"], aggressive: true, minLv: 22 },
     ],
+    // Evolved / final-stage Pokémon: strictly gated by authentic evolution minLv, biome-specific, and very rare!
     ultraRare: [
-      { id: "dragonite", region: "gen1", biomes: ["water", "mountain"] },
-      { id: "gyarados", region: "gen1", biomes: ["water"], aggressive: true },
-      { id: "charizard", region: "gen1", biomes: ["mountain"], aggressive: true },
-      { id: "tyranitar", region: "gen2", biomes: ["mountain"], aggressive: true },
-      { id: "salamence", region: "gen3", biomes: ["mountain"], aggressive: true },
-      { id: "metagross", region: "gen3", biomes: ["mountain", "urban"] },
-      { id: "lucario", region: "gen4", biomes: ["mountain"] },
-      { id: "garchomp", region: "gen4", biomes: ["mountain", "cave"], aggressive: true },
-      { id: "haxorus", region: "gen5", biomes: ["cave", "mountain"], aggressive: true },
-      { id: "hydreigon", region: "gen5", biomes: ["cave", "night"], aggressive: true },
-      { id: "volcarona", region: "gen5", biomes: ["mountain"] },
-      { id: "aegislash", region: "gen6", biomes: ["night", "urban"] },
-      { id: "goodra", region: "gen6", biomes: ["water", "forest"] },
-      { id: "greninja", region: "gen6", biomes: ["water", "night"] },
-      { id: "dragapult", region: "gen8", biomes: ["night"] },
-      { id: "corviknight", region: "gen8", biomes: ["urban", "mountain"], aggressive: true },
+      { id: "gyarados",    region: "gen1", biomes: ["water"],              weathers: ["rain", "storm"],  aggressive: true, evolved: true, minLv: 20 },
+      { id: "gardevoir",   region: "gen3", biomes: ["grassland", "urban"], weathers: ["cloudy", "fog"],  evolved: true, minLv: 30 },
+      { id: "lucario",     region: "gen4", biomes: ["mountain"],           weathers: ["cloudy", "clear"],evolved: true, minLv: 32 },
+      { id: "arcanine",    region: "gen1", biomes: ["grassland"],          weathers: ["clear"],          evolved: true, minLv: 34 },
+      { id: "aegislash",   region: "gen6", biomes: ["night", "urban"],     weathers: ["fog", "snow"],    evolved: true, minLv: 35 },
+      { id: "charizard",   region: "gen1", biomes: ["mountain"],           weathers: ["clear", "windy"], aggressive: true, evolved: true, minLv: 36 },
+      { id: "greninja",    region: "gen6", biomes: ["water", "night"],     weathers: ["rain", "fog"],    evolved: true, minLv: 36 },
+      { id: "corviknight", region: "gen8", biomes: ["urban", "mountain"],  weathers: ["windy", "snow"],  aggressive: true, evolved: true, minLv: 38 },
+      { id: "chandelure",  region: "gen5", biomes: ["night", "urban"],     weathers: ["fog"],            evolved: true, minLv: 41 },
+      { id: "metagross",   region: "gen3", biomes: ["mountain", "urban"],  weathers: ["snow", "windy"],  evolved: true, minLv: 45 },
+      { id: "haxorus",     region: "gen5", biomes: ["mountain", "cave"],   weathers: ["windy", "storm"], aggressive: true, evolved: true, minLv: 48 },
+      { id: "garchomp",    region: "gen4", biomes: ["mountain", "cave"],   weathers: ["clear", "windy"], aggressive: true, evolved: true, minLv: 48 },
+      { id: "salamence",   region: "gen3", biomes: ["mountain"],           weathers: ["windy"],          aggressive: true, evolved: true, minLv: 50 },
+      { id: "goodra",      region: "gen6", biomes: ["water", "forest"],    weathers: ["rain", "storm"],  evolved: true, minLv: 50 },
+      { id: "dragonite",   region: "gen1", biomes: ["water", "mountain"],  weathers: ["windy", "storm"], evolved: true, minLv: 55 },
+      { id: "tyranitar",   region: "gen2", biomes: ["mountain", "cave"],   weathers: ["clear", "storm"], aggressive: true, evolved: true, minLv: 55 },
+      { id: "volcarona",   region: "gen5", biomes: ["mountain"],           weathers: ["clear"],          evolved: true, minLv: 59 },
+      { id: "dragapult",   region: "gen8", biomes: ["night", "water"],     weathers: ["fog", "windy"],   evolved: true, minLv: 60 },
+      { id: "hydreigon",   region: "gen5", biomes: ["cave", "night"],      weathers: ["fog", "storm"],   aggressive: true, evolved: true, minLv: 64 },
     ],
   };
 
@@ -357,16 +358,30 @@
 
   function pickWeightedEncounter(regionId, opts = {}) {
     const score = Math.max(0, Math.min(1, Number(opts.rarityScore) || 0));
+    const partyMaxLv = Math.max(1, Number(opts.partyMaxLv) || 5);
     const now = opts.now instanceof Date ? opts.now : new Date();
     const isNight = typeof opts.isNight === "boolean" ? opts.isNight : (now.getHours() >= 20 || now.getHours() < 6);
     const biome = opts.biome ? String(opts.biome).toLowerCase() : null;
+    const secondaryBiomes = Array.isArray(opts.secondaryBiomes) ? opts.secondaryBiomes.map((b) => String(b).toLowerCase()) : [];
+    const weather = opts.weather ? String(opts.weather).toLowerCase() : null;
 
-    // Tier probabilities shift smoothly toward rarer Pokémon as progression/time increases
+    // Helper: filter a tier by evolution / minLv gate so evolved Pokémon never appear way above party level
+    const eligibleIn = (tierName) => {
+      const list = WORLD_ENCOUNTERS[tierName] || [];
+      return list.filter((e) => !e.minLv || partyMaxLv >= e.minLv - 5);
+    };
+
+    const eligUltra = eligibleIn("ultraRare");
+    const eligRare = eligibleIn("rare");
+    const eligUncommon = eligibleIn("uncommon");
+    const eligCommon = eligibleIn("common");
+
+    // Evolved Pokémon (ultraRare) stay VERY RARE even at high levels (0.4% -> 2.4% max)
     const tierWeights = {
-      common:    Math.max(0.28, 0.68 - score * 0.38),
-      uncommon:  0.25 + score * 0.10,
-      rare:      0.06 + score * 0.19,
-      ultraRare: 0.01 + score * 0.09,
+      common:    Math.max(0.46, 0.69 - score * 0.23),
+      uncommon:  0.24 + score * 0.11,
+      rare:      eligRare.length ? (0.065 + score * 0.095) : 0,
+      ultraRare: eligUltra.length ? (0.004 + score * 0.020) : 0,
     };
     const tierTotal = tierWeights.common + tierWeights.uncommon + tierWeights.rare + tierWeights.ultraRare;
     let tr = Math.random() * tierTotal;
@@ -376,14 +391,33 @@
       if (tr <= 0) { rarity = k; break; }
     }
 
-    const pool = WORLD_ENCOUNTERS[rarity] || WORLD_ENCOUNTERS.common;
+    const pool = rarity === "ultraRare" && eligUltra.length ? eligUltra
+      : rarity === "rare" && eligRare.length ? eligRare
+      : rarity === "uncommon" && eligUncommon.length ? eligUncommon
+      : eligCommon;
+
     const weighted = pool.map((entry) => {
       let w = 1.0;
-      if (regionId && entry.region === regionId) w *= 1.5; // Light affinity for home region while mixing all regions
-      if (biome && Array.isArray(entry.biomes) && entry.biomes.includes(biome)) w *= 2.5;
-      if (isNight && Array.isArray(entry.biomes) && entry.biomes.includes("night")) w *= 1.6;
+      if (regionId && entry.region === regionId) w *= 1.45;
+      if (biome && Array.isArray(entry.biomes)) {
+        if (entry.biomes.includes(biome)) {
+          w *= entry.evolved ? 5.5 : 3.8;
+        } else if (secondaryBiomes.some((sb) => entry.biomes.includes(sb))) {
+          w *= 2.0;
+        } else {
+          // Non-native biome: strongly reduce rare/evolved spawns (e.g. Haxorus outside mountains)
+          w *= entry.evolved ? 0.08 : (rarity === "rare" ? 0.25 : 0.65);
+        }
+      }
+      if (weather && Array.isArray(entry.weathers) && entry.weathers.includes(weather)) {
+        w *= 2.3;
+      }
+      if (isNight && Array.isArray(entry.biomes) && entry.biomes.includes("night")) {
+        w *= 2.0;
+      }
       return { entry, w };
     });
+
     const totalW = weighted.reduce((acc, x) => acc + x.w, 0);
     let pick = Math.random() * totalW;
     let chosen = weighted[0].entry;
@@ -393,14 +427,17 @@
     }
 
     const chosenReg = getRegion(chosen.region) || getRegion(regionId);
-    const baseMin = rarity === "ultraRare" ? 6 : rarity === "rare" ? 4 : 2;
-    const baseMax = rarity === "ultraRare" ? 9 : rarity === "rare" ? 7 : 5;
+    const minEvoLv = chosen.minLv || 2;
+    const baseMin = Math.max(minEvoLv, rarity === "ultraRare" ? minEvoLv : rarity === "rare" ? Math.max(4, minEvoLv) : 2);
+    const baseMax = Math.max(baseMin + 3, rarity === "ultraRare" ? minEvoLv + 4 : rarity === "rare" ? baseMin + 3 : 5);
     const level = baseMin + Math.floor(Math.random() * (baseMax - baseMin + 1));
     const temperament = opts.temperament || rollTemperament(chosen, isNight);
 
     return {
       id: chosen.id,
       level,
+      minLv: chosen.minLv || 2,
+      evolved: Boolean(chosen.evolved),
       rarity,
       temperament,
       regionId: chosen.region,
