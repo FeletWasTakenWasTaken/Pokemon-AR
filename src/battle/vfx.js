@@ -307,7 +307,7 @@
     const active3D = [];
 
     // Gen 4 (DPPt/HGSS) 28-Poké-Ball × 32-frame spritesheet (normalized UVs: works at any resolution)
-    const BALL_SHEET_URL = "assets/ui/pokeballs-sheet.png?v=2";
+    const BALL_SHEET_URL = "assets/ui/pokeballs-sheet.png?v=4";
     const BALL_SHEET_COLS = 28;
     const BALL_SHEET_ROWS = 32;
     const BALL_COLS = {
