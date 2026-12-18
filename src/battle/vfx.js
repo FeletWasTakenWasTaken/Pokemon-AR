@@ -2098,7 +2098,21 @@
       };
     }
 
-    return { playMove, playFaint, playRecall, playSendOut, playWildCapture, playEvolution, setSubstitute, resetSpriteFx, update3D, getBeamColors };
+    function playPartnerBallThrow(fromPos, toPos, ballId = "pokeball") {
+      if (global.BattleSFX) global.BattleSFX.ballThrow();
+      return spawnBall3D(fromPos, toPos, "ball-throw", ballId);
+    }
+
+    function playPartnerBallReturn(fromPos, toPos, ballId = "pokeball") {
+      if (global.BattleSFX) global.BattleSFX.ballThrow();
+      return spawnBall3D(fromPos, toPos, "ball-return", ballId);
+    }
+
+    return {
+      playMove, playFaint, playRecall, playSendOut, playWildCapture, playEvolution,
+      playPartnerBallThrow, playPartnerBallReturn,
+      setSubstitute, resetSpriteFx, update3D, getBeamColors,
+    };
   }
 
   global.BattleVFX = { createBattleVFX, getBeamColors, TYPE_BEAM_COLORS };

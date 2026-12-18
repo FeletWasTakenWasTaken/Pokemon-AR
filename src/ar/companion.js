@@ -242,6 +242,7 @@
           <button type="button" id="petCaressBtn"><svg class="ui-ico"><use href="#ico-pet"/></svg>Pet</button>
           ${env.onStartHandPet && env.canUseHandIRL && env.canUseHandIRL() ? `<button type="button" id="petHandBtn"><svg class="ui-ico"><use href="#ico-pet"/></svg>Hand IRL</button>` : ""}
           ${forager ? `<button type="button" id="petForageBtn" ${isSearching ? "disabled" : ""}><svg class="ui-ico"><use href="#ico-search"/></svg>${isSearching ? "Searching…" : "Forage"}</button>` : ""}
+          ${env.onRecallToBall ? `<button type="button" id="petRecallBtn"><svg class="ui-ico"><use href="#ico-pokeball"/></svg>Recall</button>` : ""}
         </div>
       `;
       el.hidden = false;
@@ -291,6 +292,14 @@
         sBtn.onclick = () => {
           startForage();
           closeMenu();
+        };
+      }
+
+      const rBtn = el.querySelector("#petRecallBtn");
+      if (rBtn && env.onRecallToBall) {
+        rBtn.onclick = () => {
+          closeMenu();
+          env.onRecallToBall();
         };
       }
     }

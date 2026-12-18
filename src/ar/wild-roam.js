@@ -690,8 +690,8 @@
         const dist = Math.hypot(dx, dz);
         r.lastDist = dist;
 
-        // Despawn if expired or too far away (unless mid-charge)
-        if (!r.alertState && (dist > DESPAWN_DIST_M || r.age > r.maxAge)) {
+        // Despawn if expired or too far away (unless mid-charge or mid-capture)
+        if (!r.alertState && !r.capturing && (dist > DESPAWN_DIST_M || r.age > r.maxAge)) {
           removeRoamer(r);
           continue;
         }
@@ -713,7 +713,10 @@
         }
 
         // Temperament-specific behavior (with grass pop-out entrance during first 0.42s)
-        if (r.spawnAnimT > 0) {
+        if (r.capturing) {
+          // Frozen in place while Pokémon GO–style Poké Ball capture animation runs
+          continue;
+        } else if (r.spawnAnimT > 0) {
           r.spawnAnimT = Math.max(0, r.spawnAnimT - dt);
           const p = 1 - r.spawnAnimT / 0.42;
           const sc = p < 0.72 ? (0.25 + (p / 0.72) * 0.85) : (1.10 - ((p - 0.72) / 0.28) * 0.10);
@@ -859,7 +862,7 @@
       let best = null;
       let bestScore = 999;
       for (const r of roamers) {
-        if (!r.lastScreen.inFront) continue;
+        if (!r.lastScreen.inFront || r.capturing) continue;
         const sx = opts.screenX !== undefined ? opts.screenX : 0.5;
         const sy = opts.screenY !== undefined ? opts.screenY : 0.5;
         const screenDist = Math.hypot(r.lastScreen.x - sx, r.lastScreen.y - sy);
@@ -879,6 +882,38 @@
       return { handled: true, triggered: true, wildMon: mon, pos, temperament };
     }
 
+    function setRoamerCapturing(r, capturing) {
+      if (!r) return;
+      r.capturing = Boolean(capturing);
+      if (r.capturing) {
+        r.move = null;
+        r.alertState = null;
+        if (r.alertMesh) r.alertMesh.visible = false;
+      } else {
+        if (r.grp) r.grp.visible = true;
+        if (r.sprMesh) {
+          r.sprMesh.visible = true;
+          r.sprMesh.scale.set(1, 1, 1);
+          r.sprMesh.position.y = r.baseY;
+        }
+        if (r.shdMesh) {
+          r.shdMesh.visible = true;
+          r.shdMesh.scale.set(1, 1, 1);
+        }
+      }
+    }
+
+    function setRoamerVisual(r, scale, visible = true) {
+      if (!r || !r.sprMesh) return;
+      r.sprMesh.visible = visible;
+      if (r.shdMesh) r.shdMesh.visible = visible;
+      if (visible) {
+        const s = Math.max(0.01, scale);
+        r.sprMesh.scale.set(s, s, 1);
+        if (r.shdMesh) r.shdMesh.scale.set(s, 1, s);
+      }
+    }
+
     return {
       update,
       tryTap,
@@ -886,6 +921,10 @@
       runSpawnQuestions,
       setPaused,
       clear,
+      getRoamers: () => roamers,
+      setRoamerCapturing,
+      setRoamerVisual,
+      removeRoamer,
       getCount: () => roamers.length,
     };
   }
