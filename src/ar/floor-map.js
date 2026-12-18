@@ -53,8 +53,29 @@
     let floorY = null;
     let floorLocked = false;
     const cells = new Map();   // key "cx,cz" -> { cx, cz, x, y, z, hits, lastSeen }
-    let validPlanes = [];      // [{ id, y, area, cx, cz, worldPts }]
+    let validPlanes = [];      // [{ id, y, area, cx, cz, worldPts, insetPts }]
+    let wallSegments = [];     // [{ ax, az, bx, bz, nx, nz, yMin, yMax }] from vertical XRPlanes
+    const wallPoints = [];     // recent vertical hit-test wall samples [{ x, y, z, nx, nz, t }]
+    const MAX_WALL_POINTS = 48;
     let lastPlaneUpdateAt = 0;
+
+    function distPointToSegXZ(px, pz, ax, az, bx, bz) {
+      const vx = bx - ax, vz = bz - az;
+      const wx = px - ax, wz = pz - az;
+      const lenSq = vx * vx + vz * vz;
+      if (lenSq < 1e-6) return Math.hypot(px - ax, pz - az);
+      const t = Math.max(0, Math.min(1, (wx * vx + wz * vz) / lenSq));
+      return Math.hypot(px - (ax + t * vx), pz - (az + t * vz));
+    }
+
+    function segmentsIntersectXZ(ax, az, bx, bz, cx, cz, dx, dz) {
+      const ccw = (p1x, p1z, p2x, p2z, p3x, p3z) =>
+        (p3z - p1z) * (p2x - p1x) > (p2z - p1z) * (p3x - p1x);
+      return (
+        ccw(ax, az, cx, cz, dx, dz) !== ccw(bx, bz, cx, cz, dx, dz) &&
+        ccw(ax, az, bx, bz, cx, cz) !== ccw(ax, az, bx, bz, dx, dz)
+      );
+    }
 
     function cellKey(cx, cz) {
       return cx + "," + cz;
@@ -135,6 +156,31 @@
       return true;
     }
 
+    function recordVerticalHit(pose) {
+      if (!pose || !pose.transform || !pose.transform.matrix) return false;
+      const m = pose.transform.matrix;
+      const ny = m[5];
+      // Clearly vertical surface (wall, door, furniture side): |normal.y| < 0.45
+      if (!Number.isFinite(ny) || Math.abs(ny) >= 0.45) return false;
+      const p = pose.transform.position;
+      const nx = m[4], nz = m[6];
+      const now = performance.now();
+      // Merge with nearby existing wall point to avoid flooding the buffer
+      for (let i = 0; i < wallPoints.length; i++) {
+        const wp = wallPoints[i];
+        if (Math.hypot(wp.x - p.x, wp.z - p.z) < 0.25) {
+          wp.x = (wp.x + p.x) * 0.5;
+          wp.y = (wp.y + p.y) * 0.5;
+          wp.z = (wp.z + p.z) * 0.5;
+          wp.t = now;
+          return true;
+        }
+      }
+      if (wallPoints.length >= MAX_WALL_POINTS) wallPoints.shift();
+      wallPoints.push({ x: p.x, y: p.y, z: p.z, nx, nz, t: now });
+      return true;
+    }
+
     function updatePlanes(frame, refSpace, viewerPos) {
       if (!frame || !frame.detectedPlanes || !refSpace) return;
       const now = performance.now();
@@ -142,14 +188,51 @@
       lastPlaneUpdateAt = now;
 
       const nextPlanes = [];
+      const nextWalls = [];
       const m4 = new THREE.Matrix4();
       const v3 = new THREE.Vector3();
 
       for (const plane of frame.detectedPlanes) {
-        if (!plane || plane.orientation !== "horizontal") continue;
-        if (!plane.polygon || plane.polygon.length < 3) continue;
+        if (!plane || !plane.polygon || plane.polygon.length < 3) continue;
         const pPose = frame.getPose(plane.planeSpace, refSpace);
-        if (!pPose || !isValidHitPose(pPose, viewerPos)) continue;
+        if (!pPose) continue;
+
+        if (plane.orientation === "vertical") {
+          m4.fromArray(pPose.transform.matrix);
+          let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+          let minY = Infinity, maxY = -Infinity;
+          let aPt = null, bPt = null, bestSpan = -1;
+          const pts = [];
+          for (const pt of plane.polygon) {
+            v3.set(pt.x, pt.y || 0, pt.z).applyMatrix4(m4);
+            pts.push({ x: v3.x, y: v3.y, z: v3.z });
+            if (v3.x < minX) minX = v3.x;
+            if (v3.x > maxX) maxX = v3.x;
+            if (v3.z < minZ) minZ = v3.z;
+            if (v3.z > maxZ) maxZ = v3.z;
+            if (v3.y < minY) minY = v3.y;
+            if (v3.y > maxY) maxY = v3.y;
+          }
+          for (let i = 0; i < pts.length; i++) {
+            for (let j = i + 1; j < pts.length; j++) {
+              const d = Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z);
+              if (d > bestSpan) { bestSpan = d; aPt = pts[i]; bPt = pts[j]; }
+            }
+          }
+          if (aPt && bPt && bestSpan >= 0.25) {
+            nextWalls.push({
+              ax: aPt.x, az: aPt.z,
+              bx: bPt.x, bz: bPt.z,
+              nx: pPose.transform.matrix[4] || 0,
+              nz: pPose.transform.matrix[6] || 0,
+              yMin: minY, yMax: maxY,
+            });
+          }
+          continue;
+        }
+
+        if (plane.orientation !== "horizontal") continue;
+        if (!isValidHitPose(pPose, viewerPos)) continue;
 
         m4.fromArray(pPose.transform.matrix);
         const worldPts = [];
@@ -183,6 +266,44 @@
         });
       }
       validPlanes = nextPlanes;
+      wallSegments = nextWalls;
+    }
+
+    function isNearWall(x, z, clearanceM = 0.42) {
+      for (const w of wallSegments) {
+        if (distPointToSegXZ(x, z, w.ax, w.az, w.bx, w.bz) < clearanceM) return true;
+      }
+      const now = performance.now();
+      for (let i = wallPoints.length - 1; i >= 0; i--) {
+        const wp = wallPoints[i];
+        if (now - wp.t > 45000) { wallPoints.splice(i, 1); continue; }
+        if (Math.hypot(x - wp.x, z - wp.z) < clearanceM) return true;
+      }
+      return false;
+    }
+
+    function isWallBetween(fromX, fromZ, toX, toZ) {
+      for (const w of wallSegments) {
+        if (segmentsIntersectXZ(fromX, fromZ, toX, toZ, w.ax, w.az, w.bx, w.bz)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function getFloorCandidates() {
+      if (floorY === null) return [];
+      const candidates = [];
+      for (const pt of samplePlaneCandidates(12)) {
+        candidates.push(pt);
+      }
+      for (const c of cells.values()) {
+        if (!isCellConfirmed(c)) continue;
+        const jx = (Math.random() - 0.5) * cfg.cellSizeM * 0.35;
+        const jz = (Math.random() - 0.5) * cfg.cellSizeM * 0.35;
+        candidates.push({ x: c.x + jx, z: c.z + jz, y: floorY, source: "hittest" });
+      }
+      return candidates;
     }
 
     function hasNeighborCell(c) {
@@ -297,6 +418,8 @@
       floorLocked = false;
       cells.clear();
       validPlanes = [];
+      wallSegments = [];
+      wallPoints.length = 0;
       lastPlaneUpdateAt = 0;
     }
 
@@ -307,8 +430,12 @@
       lockFloorY,
       seedAnchor,
       recordHit,
+      recordVerticalHit,
       updatePlanes,
       isPointOnValidFloor,
+      isNearWall,
+      isWallBetween,
+      getFloorCandidates,
       pickSpawnPoint,
       clear,
       getFloorY: () => floorY,
@@ -316,6 +443,7 @@
         floorY,
         cellCount: cells.size,
         planeCount: validPlanes.length,
+        wallCount: wallSegments.length + wallPoints.length,
       }),
     };
   }

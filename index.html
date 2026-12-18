@@ -517,9 +517,9 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/battle/ai.js"></script>
 <script src="src/battle/engine.js?v=8"></script>
 <script src="src/battle/vfx.js?v=17"></script>
-<script src="src/ar/floor-map.js?v=1"></script>
+<script src="src/ar/floor-map.js?v=2"></script>
 <script src="src/ar/wild-bush.js?v=3"></script>
-<script src="src/ar/wild-roam.js?v=3"></script>
+<script src="src/ar/wild-roam.js?v=4"></script>
 <script src="src/ar/companion.js?v=7"></script>
 <script src="src/ar/hand-pet.js?v=5"></script>
 <script src="src/game/items.js?v=7"></script>
@@ -1348,9 +1348,12 @@ function onFrame(t,frame){
      const hTxt=(current.heightMeters||PokemonDB.DEFAULT_HEIGHT_M).toFixed(2);
      arTip.textContent=battleActive?`Tap the floor to start battle (2 m range)`:`Tap the floor to place ${current.name} (${hTxt} m real scale)`;
     }
-   }else if(!placed){
-    reticle.visible=false;
-    arTip.textContent="Point at the floor and move your phone slowly to detect a surface.";
+   }else{
+    if(p&&floorMap&&floorMap.recordVerticalHit)floorMap.recordVerticalHit(p);
+    if(!placed){
+     reticle.visible=false;
+     arTip.textContent="Point at the floor and move your phone slowly to detect a surface.";
+    }
    }
   }
   // WebXR Depth Sensing (ARCore Depth API): oclusión real en GPU + detección liviana de mano sobre el Pokémon
@@ -1705,7 +1708,7 @@ function onFrame(t,frame){
    }
    if(wildRoam&&!battleActive&&placed){
     const fy=floorMap&&floorMap.getFloorY()!==null?floorMap.getFloorY():grp.position.y;
-    wildRoam.update(dt,lastViewerPos,lastViewerFwd,lc,xrCam,fy);
+    wildRoam.update(dt,lastViewerPos,lastViewerFwd,lc,xrCam,fy,lastDepthInfo);
    }
   }
  }
