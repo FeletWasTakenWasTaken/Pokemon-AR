@@ -46,7 +46,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 #glc{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
 #arUI{display:none;position:fixed;inset:0;pointer-events:none;color:#fff}
 #arUI button{pointer-events:auto}
-#arTip{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));padding:10px 14px;border-radius:12px;background:var(--panel);text-align:center}
+#arTip{position:absolute;left:12px;right:12px;top:var(--ar-tip-top,calc(58px + env(safe-area-inset-top,0px)));padding:10px 14px;border-radius:12px;background:var(--panel);text-align:center;z-index:15;transition:top .16s ease-out}
 #arMeta{position:absolute;left:12px;right:12px;top:calc(62px + env(safe-area-inset-top,0px));padding:6px 12px;border-radius:10px;background:rgba(13,15,20,.72);font-size:12px;color:#d6dce8;text-align:center;font-variant-numeric:tabular-nums;display:none}
 #arMeta.placed{top:calc(12px + env(safe-area-inset-top,0px))}
 #arMeta b{color:var(--acc);font-weight:600}
@@ -331,30 +331,34 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .mv-top{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px}
 .mv-sub{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
 #arUI #battlePanel{margin:0}
-#arTopBar{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none;z-index:12}
+#arTopBar{position:absolute;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top,0px));display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 8px;pointer-events:none;z-index:12}
 #arTopBar .tb-pill{background:var(--panel);pointer-events:auto;font-weight:700}
-#arBushHud{position:absolute;left:50%;top:calc(56px + env(safe-area-inset-top,0px));transform:translateX(-50%);padding:8px 14px;border-radius:999px;background:rgba(13,18,24,.88);border:2px solid #22c55e;color:#eef1f6;font-size:11px;font-weight:700;text-align:center;white-space:nowrap;pointer-events:none;z-index:13;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+#arBushHud{position:absolute;left:50%;top:var(--ar-bush-top,calc(56px + env(safe-area-inset-top,0px)));transform:translateX(-50%);padding:8px 14px;border-radius:999px;background:rgba(13,18,24,.88);border:2px solid #22c55e;color:#eef1f6;font-size:11px;font-weight:700;text-align:center;max-width:92vw;pointer-events:none;z-index:13;box-shadow:0 4px 14px rgba(0,0,0,.45);transition:top .16s ease-out}
 #arBushHud.ready{background:rgba(20,36,24,.94);border-color:#facc15;color:#fef08a}
 #arBushHud[hidden]{display:none!important}
 #arUI.in-battle #arTopBar,#arUI.in-battle #arBar,#arUI.in-battle #arBushHud,#arUI.in-battle #arPetMenu,#arUI.in-battle #arHandHud,#arUI.in-battle #arPetLayer,#arUI.in-battle #arThrowLayer{display:none!important}
+#arUI.in-throw #arBottom,#arUI.in-throw #arBushHud,#arUI.in-throw #arHandHud,#arUI.in-throw #arPetMenu{display:none!important}
+#arUI.in-pet #arBottom,#arUI.in-pet #arBushHud,#arUI.in-pet #arHandHud,#arUI.in-pet #arPetMenu{display:none!important}
 #arPetLayer{position:fixed;inset:0;z-index:22;touch-action:none;pointer-events:auto;user-select:none;-webkit-user-select:none}
 #arPetLayer[hidden]{display:none!important}
 #arThrowLayer{position:fixed;inset:0;z-index:23;touch-action:none;pointer-events:auto;user-select:none;-webkit-user-select:none}
 #arThrowLayer[hidden]{display:none!important}
-.go-top-bar{position:absolute;left:50%;top:calc(56px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(13,18,28,.92);border:2px solid #ef4444;color:#fff;font-size:10px;font-weight:700;max-width:92vw;box-shadow:0 4px 14px rgba(0,0,0,.5)}
-.go-ball-bar{position:absolute;left:50%;top:calc(104px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:999px;background:rgba(13,18,28,.82);border:1px solid var(--line)}
+.go-top-stack{position:absolute;left:12px;right:12px;top:var(--ar-mode-top,calc(56px + env(safe-area-inset-top,0px)));display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;transition:top .16s ease-out}
+.go-top-bar{display:flex;align-items:center;justify-content:center;gap:8px;padding:7px 14px;border-radius:999px;background:rgba(13,18,28,.92);border:2px solid #ef4444;color:#fff;font-size:10px;font-weight:700;max-width:92vw;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.5);pointer-events:auto}
+.go-ball-bar{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;padding:4px 8px;border-radius:999px;background:rgba(13,18,28,.86);border:1px solid var(--line);pointer-events:auto}
 .go-ball-opt{padding:5px 10px!important;min-height:28px!important;font-size:10px!important;border-radius:999px!important;white-space:nowrap}
 .go-ball-opt:disabled{opacity:.38}
-.go-ball-wrap{position:absolute;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));width:96px;height:96px;transform:translate(-50%,0);display:flex;align-items:center;justify-content:center;pointer-events:none}
+.go-ball-wrap{position:absolute;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));width:96px;height:96px;transform:translate(-50%,0);display:flex;align-items:center;justify-content:center;pointer-events:none}
 .go-ball-ring{position:absolute;inset:4px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:radial-gradient(circle,rgba(255,255,255,.22) 0%,rgba(239,68,68,.12) 60%,rgba(0,0,0,0) 75%);box-shadow:0 0 18px rgba(255,255,255,.25)}
 .go-ball-wrap.dragging .go-ball-ring{border-color:#facc15;box-shadow:0 0 24px rgba(250,204,21,.55)}
 .go-ball-sprite{width:240px;height:240px;flex:0 0 240px;background-image:url("assets/ui/pokeballs-sheet.png?v=4");background-size:2800% 3200%;background-repeat:no-repeat;image-rendering:pixelated;pointer-events:none;filter:drop-shadow(0 6px 10px rgba(0,0,0,.55))}
-.pet-hud-bar{position:absolute;left:50%;top:calc(56px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(13,18,28,.92);border:2px solid #f472b6;color:#fff;font-size:10px;font-weight:700;max-width:92vw;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.go-close-br{position:absolute;right:16px;bottom:calc(28px + env(safe-area-inset-bottom,0px));width:50px;height:50px;min-height:50px!important;padding:0!important;border-radius:50%;background:rgba(13,18,28,.92);border:2px solid rgba(255,255,255,.35);color:#fff;font-size:18px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(0,0,0,.55);pointer-events:auto;z-index:25}
+.pet-hud-bar{position:absolute;left:50%;top:var(--ar-mode-top,calc(56px + env(safe-area-inset-top,0px)));transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(13,18,28,.92);border:2px solid #f472b6;color:#fff;font-size:10px;font-weight:700;max-width:92vw;box-shadow:0 4px 14px rgba(0,0,0,.5);transition:top .16s ease-out}
 .pet-hand-cursor{position:absolute;font-size:48px;line-height:1;pointer-events:none;transform:translate(-50%,-50%);filter:drop-shadow(0 4px 10px rgba(0,0,0,.6));transition:transform .08s ease-out}
 .pet-hand-cursor.rubbing{filter:drop-shadow(0 0 14px rgba(244,114,182,.85))}
 .pet-heart-2d{position:absolute;font-size:20px;pointer-events:none;animation:petHeartFloat .8s ease-out forwards}
 @keyframes petHeartFloat{0%{transform:translate(-50%,0) scale(.6);opacity:0}20%{opacity:1;transform:translate(-50%,-14px) scale(1.15)}100%{transform:translate(-50%,-56px) scale(.85);opacity:0}}
-#arHandHud{position:absolute;left:50%;top:calc(98px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(13,18,28,.92);border:2px solid #f43f5e;color:#fff;font-size:10px;font-weight:700;pointer-events:auto;z-index:14;max-width:92vw;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+#arHandHud{position:absolute;left:50%;top:var(--ar-hand-top,calc(98px + env(safe-area-inset-top,0px)));transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(13,18,28,.92);border:2px solid #f43f5e;color:#fff;font-size:10px;font-weight:700;pointer-events:auto;z-index:14;max-width:92vw;box-shadow:0 4px 14px rgba(0,0,0,.5);transition:top .16s ease-out}
 #arHandHud[hidden]{display:none!important}
 #arPetMenu{background:var(--panel);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:16px;padding:10px 12px;pointer-events:auto;box-shadow:0 8px 24px rgba(0,0,0,.55);max-width:420px;width:100%;margin:0 auto}
 #arPetMenu[hidden]{display:none!important}
@@ -371,7 +375,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 .pet-x{padding:0!important;width:32px;height:32px;min-height:32px!important;flex:0 0 32px;border-radius:999px;font-size:12px;display:inline-flex;align-items:center;justify-content:center}
 .pet-btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .pet-btns button{display:inline-flex;align-items:center;justify-content:center;padding:7px 10px;min-height:36px;font-size:11px;border-radius:999px;white-space:nowrap}
-#arUI #battleHud{top:calc(12px + env(safe-area-inset-top,0px));bottom:var(--ar-hud-bottom,calc(275px + env(safe-area-inset-bottom,0px)));transition:bottom .18s ease-out}
+#arUI #battleHud{top:var(--ar-battle-top,calc(12px + env(safe-area-inset-top,0px)));bottom:var(--ar-hud-bottom,calc(275px + env(safe-area-inset-bottom,0px)));transition:top .16s ease-out,bottom .18s ease-out}
 #arUI #menuModal{pointer-events:auto}
 .ui-ico{width:15px;height:15px;display:inline-block;vertical-align:-2px;margin-right:5px;fill:currentColor;flex:0 0 auto}
 #trainerBar button,#arBar button,#arTopBar button{display:inline-flex;align-items:center;justify-content:center}
@@ -531,7 +535,7 @@ input[type=range]{width:100%;margin:2px 0 6px;accent-color:var(--acc)}
 <script src="src/ar/floor-map.js?v=2"></script>
 <script src="src/ar/wild-bush.js?v=3"></script>
 <script src="src/ar/wild-roam.js?v=5"></script>
-<script src="src/ar/ball-throw.js?v=1"></script>
+<script src="src/ar/ball-throw.js?v=2"></script>
 <script src="src/ar/companion.js?v=8"></script>
 <script src="src/ar/hand-pet.js?v=5"></script>
 <script src="src/game/items.js?v=7"></script>
@@ -1828,18 +1832,80 @@ function setPlaced(v){
  }
  updateArHud(true);
 }
-function syncBattleHudBottom(){
- const arBot=$("arBottom");
- if(!arBot||!arUI)return;
- const h=arBot.getBoundingClientRect().height;
- if(h>0)arUI.style.setProperty("--ar-hud-bottom",Math.ceil(h+22)+"px");
+let _arLayoutRaf=0;
+function scheduleArLayout(){
+ if(_arLayoutRaf)return;
+ _arLayoutRaf=requestAnimationFrame(()=>{_arLayoutRaf=0;syncArLayout();});
 }
+function syncArLayout(){
+ if(!arUI)return;
+ const setVar=(k,v)=>{ if(arUI.style.getPropertyValue(k)!==v)arUI.style.setProperty(k,v); };
+ const isVis=(el)=>{
+  if(!el||el.hidden)return false;
+  const st=getComputedStyle(el);
+  if(st.display==="none"||st.visibility==="hidden")return false;
+  const r=el.getBoundingClientRect();
+  return r.height>0&&r.width>0;
+ };
+ const topBar=$("arTopBar"), bushHud=$("arBushHud"), handHud=$("arHandHud");
+ const throwLayer=$("arThrowLayer"), petLayer=$("arPetLayer"), arBot=$("arBottom");
+ const petOpen=Boolean(petLayer&&!petLayer.hidden);
+ if(arUI.classList.contains("in-pet")!==petOpen)arUI.classList.toggle("in-pet",petOpen);
+
+ // 1) Top stack: #arTopBar -> #arBushHud -> #arHandHud -> active mode bar -> #arTip -> #battleHud
+ let y=12;
+ if(isVis(topBar)){
+  y=Math.ceil(topBar.getBoundingClientRect().bottom+8);
+ }
+ setVar("--ar-bush-top",y+"px");
+ setVar("--ar-mode-top",y+"px");
+
+ let yAfterBush=y;
+ if(isVis(bushHud)){
+  yAfterBush=Math.ceil(y+bushHud.getBoundingClientRect().height+8);
+ }
+ setVar("--ar-hand-top",yAfterBush+"px");
+
+ let yTip=yAfterBush;
+ if(isVis(handHud)){
+  yTip=Math.ceil(yAfterBush+handHud.getBoundingClientRect().height+8);
+ }
+ const goStack=throwLayer&&!throwLayer.hidden?throwLayer.querySelector(".go-top-stack"):null;
+ if(isVis(goStack)){
+  yTip=Math.max(yTip,Math.ceil(y+goStack.getBoundingClientRect().height+8));
+ }
+ const petBar=petLayer&&!petLayer.hidden?petLayer.querySelector(".pet-hud-bar"):null;
+ if(isVis(petBar)){
+  yTip=Math.max(yTip,Math.ceil(y+petBar.getBoundingClientRect().height+8));
+ }
+ setVar("--ar-tip-top",yTip+"px");
+
+ let yBattle=12;
+ if(isVis(arTip)){
+  yBattle=Math.ceil(yTip+arTip.getBoundingClientRect().height+8);
+ }
+ setVar("--ar-battle-top",yBattle+"px");
+
+ // 2) Bottom stack: push #battleHud above #arBottom dynamically
+ if(arBot&&isVis(arBot)){
+  const h=arBot.getBoundingClientRect().height;
+  if(h>0)setVar("--ar-hud-bottom",Math.ceil(h+22)+"px");
+ }
+}
+const syncBattleHudBottom=scheduleArLayout;
 if(typeof ResizeObserver!=="undefined"){
- const ro=new ResizeObserver(syncBattleHudBottom);
- ro.observe($("arBottom"));
- ro.observe($("battlePanel"));
+ const ro=new ResizeObserver(scheduleArLayout);
+ ["arTopBar","arBushHud","arHandHud","arTip","arBottom","battlePanel","arPetMenu"].forEach(id=>{
+  const el=$(id); if(el)ro.observe(el);
+ });
 }
-window.addEventListener("resize",syncBattleHudBottom);
+if(typeof MutationObserver!=="undefined"){
+ const mo=new MutationObserver((muts)=>{
+  for(const m of muts){ if(m.target===arUI&&m.attributeName==="style")continue; scheduleArLayout(); break; }
+ });
+ mo.observe(arUI,{attributes:true,childList:true,subtree:true,attributeFilter:["hidden","style","class"]});
+}
+window.addEventListener("resize",scheduleArLayout);
 function moveBattleDomToAR(inAR){
  const hud=$("battleHud"), panel=$("battlePanel"), mModal=$("menuModal");
  if(inAR){
@@ -2148,7 +2214,11 @@ async function init(){
   layerEl:$("arThrowLayer"),
   toast:(t)=>arMsg(t),
   onInventoryChanged:()=>{ if(onboardingUI)onboardingUI.refreshTrainerBar(); },
-  onStateChange:(on)=>{ const b=$("arThrowBtn"); if(b)b.classList.toggle("on",on); }
+  onStateChange:(on)=>{
+   const b=$("arThrowBtn"); if(b)b.classList.toggle("on",on);
+   if(arUI)arUI.classList.toggle("in-throw",Boolean(on));
+   requestAnimationFrame(syncArLayout);
+  }
  }):null;
  const startCompanionMove=(dest)=>{
   if(!grp||!dest)return;
@@ -2435,7 +2505,7 @@ async function init(){
   setArOcclusionMode: (m) => setArOcclusionMode(m),
  });
 }
-function arMsg(t){arTip.textContent=t;arTip.style.display="block";clearTimeout(arMsg.t);if(placed)arMsg.t=setTimeout(()=>arTip.style.display="none",5000)}
+function arMsg(t){arTip.textContent=t;arTip.style.display="block";requestAnimationFrame(syncArLayout);clearTimeout(arMsg.t);if(placed)arMsg.t=setTimeout(()=>{arTip.style.display="none";requestAnimationFrame(syncArLayout)},5000)}
 async function safeSheet(){
  try{await loadSheet(current);if(placed)triggerEntryDrop()}
  catch(e){tex=null;arMsg(`"${current.name}" could not be loaded in AR.`)}

@@ -345,17 +345,19 @@
       active = true;
       layer.hidden = false;
       layer.innerHTML = `
-        <div class="go-top-bar">
-          <span id="arGoHint">🎯 Drag & flick the Poké Ball at a wild Pokémon!</span>
-          <button type="button" id="arGoCloseBtn" class="pet-x" aria-label="Close">✕</button>
-        </div>
-        <div class="go-ball-bar">
-          ${BALL_OPTIONS.map((b) => `<button type="button" class="go-ball-opt" data-ball="${b.id}">${b.label}</button>`).join("")}
+        <div class="go-top-stack">
+          <div class="go-top-bar">
+            <span id="arGoHint">🎯 Drag & flick the Poké Ball at a wild Pokémon!</span>
+          </div>
+          <div class="go-ball-bar">
+            ${BALL_OPTIONS.map((b) => `<button type="button" class="go-ball-opt" data-ball="${b.id}">${b.label}</button>`).join("")}
+          </div>
         </div>
         <div id="arGoBallWrap" class="go-ball-wrap">
           <div id="arGoBallRing" class="go-ball-ring"></div>
           <div id="arGoBallSprite" class="go-ball-sprite"></div>
         </div>
+        <button type="button" id="arGoCloseBtn" class="go-close-br" aria-label="Close Throw Mode">✕</button>
       `;
 
       layer.querySelectorAll("button").forEach((b) =>
@@ -649,8 +651,13 @@
         if (tb.phaseT >= 0.98) {
           disposeActiveThrow();
           if (active) {
-            setDockBallVisible(true);
-            refreshOverlayUI();
+            if (!pickAvailableBall()) {
+              env.toast("Out of Poké Balls! Closing throw mode.");
+              close();
+            } else {
+              setDockBallVisible(true);
+              refreshOverlayUI();
+            }
           }
         }
       } else if (tb.phase === "break") {
@@ -667,8 +674,13 @@
         if (tb.phaseT >= 0.38) {
           disposeActiveThrow();
           if (active) {
-            setDockBallVisible(true);
-            refreshOverlayUI();
+            if (!pickAvailableBall()) {
+              env.toast("Out of Poké Balls! Closing throw mode.");
+              close();
+            } else {
+              setDockBallVisible(true);
+              refreshOverlayUI();
+            }
           }
         }
       } else if (tb.phase === "miss") {
@@ -680,8 +692,13 @@
         if (p >= 1) {
           disposeActiveThrow();
           if (active) {
-            setDockBallVisible(true);
-            refreshOverlayUI();
+            if (!pickAvailableBall()) {
+              env.toast("Out of Poké Balls! Closing throw mode.");
+              close();
+            } else {
+              setDockBallVisible(true);
+              refreshOverlayUI();
+            }
           }
         }
       }
